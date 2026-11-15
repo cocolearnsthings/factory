@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat <<'TEXT'
+Usage: ./dev <script> [arguments]
+
+Runs one script of factory/package.json, for example `./dev build` or
+`./dev check`. It first installs the pinned Bun into .tools/bun/ and the
+packages into factory/node_modules/, when they are absent or old.
+The section "Contributing" of README.md lists the scripts.
+TEXT
+}
+
+main() {
+  local root
+  root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  case "${1:-}" in
+    -h | --help)
+      usage
+      return
+      ;;
+    "")
+      usage >&2
+      exit 2
+      ;;
+  esac
+
+  "$root/factory/scripts/install-bun.sh" >/dev/null
+  export PATH="$root/.tools/bun:$PATH"
+  cd "$root/factory"
+  if [ ! -d node_modules ] || [ bun.lock -nt node_modules ] || [ package.json -nt node_modules ]; then
+    bun install --frozen-lockfile
+    touch node_modules
+  fi
+  exec bun run "$@"
+}
+
+main "$@"

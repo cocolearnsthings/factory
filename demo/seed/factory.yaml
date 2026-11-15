@@ -1,0 +1,28 @@
+project: demo
+slots: 2
+pollIntervalMs: 1000
+maxRetries: 3
+retryDelayMs: 5000
+stateDir: .factory/history
+tracker: { dir: .factory/tasks, idPrefix: DEMO }
+workspace: { type: worktree, repo: ., baseBranch: main, root: /tmp/factory-demo }
+harness: { type: claude, command: [claude] }
+agent: { model: haiku, promptFile: .factory/planner-implementer.md, tools: [] }
+workspaceFiles:
+  blueprints:
+    - ../../blueprints/implement.md
+    - ../../blueprints/plan.md
+    - ../../blueprints/debug.md
+    - ../../blueprints/hillclimb.md
+  agents:
+    - ../../blueprints/roles/planner.md
+    - ../../blueprints/roles/implementer.md
+    - ../../blueprints/roles/reviewer.md
+    - ../../blueprints/roles/merge.md
+    - ../../blueprints/roles/explorer.md
+    - ../../blueprints/roles/prototyper.md
+    - ../../blueprints/roles/investigator.md
+    - ../../blueprints/roles/benchmarker.md
+  skills:
+    - ../../skills/write-good-software
+    - ../../skills/technical-writing

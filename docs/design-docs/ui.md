@@ -1,0 +1,220 @@
+# User interfaces
+
+## What it does
+
+A human works with a project through three clients. All three are commands
+of one executable, `factory`.
+
+| Client | Command | Reaches | Use |
+| --- | --- | --- | --- |
+| Tracker UI | `factory tracker` | The task files, through `TrackerClient` | See, create, and update tasks |
+| Factory UI | `factory run` in a terminal, and `factory ui` | The factory process, through `ProjectServer` | See what the factory process does. Pause, resume, stop, and start the polling loop. |
+| Plugin | `factory mcp` | `ProjectServer` and `TrackerClient` | From a Claude Code session: see the state, pause, resume, and create tasks |
+
+The tracker UI and the factory UI are two pages in OpenTUI. Each page runs
+in its own terminal window. `factory run` shows the factory UI in the
+terminal of the factory process. `factory ui` shows the same page from a
+second process, through the HTTP client of `ProjectServer`.
+
+Two rules hold for the clients.
+
+- The tracker UI reaches tasks only through `TrackerClient`. It does not use
+  the API Server, so it works with no factory process.
+- The factory UI reaches the factory process only through `ProjectServer`.
+  It holds no state that the API Server cannot give again.
+
+## Interface
+
+### Commands
+
+| Command | Does |
+| --- | --- |
+| `factory run [--project <dir>]` | Starts the factory process: config, lock, storage, tracker, AgentRunner, API Server. Calls `startProject()`. In a terminal, it also shows the factory UI. |
+| `factory ui [--project <dir>]` | The factory UI of a factory process that runs. It connects to the API Server of the project. |
+| `factory tracker [--project <dir>]` | The tracker UI. It opens the file tracker of the project. |
+| `factory mcp [--project <dir>]` | An MCP server on stdio for the plugin. |
+
+`--project` names the directory that holds `factory.yaml`. The default is
+the current directory. `factory --help` and `factory -h` print the usage.
+`factory --version` prints the version.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | The command did its work. |
+| 1 | The command failed. The standard error has one line that starts with `factory <command>:`. |
+| 2 | The command line is not valid: no command, a command that does not exist, or an option that does not exist. The standard error has the cause and the usage. |
+
+`factory ui` and `factory tracker` need a terminal on the standard input
+and on the standard output. With no terminal, each one fails with the
+status 1.
+
+`factory run` shows the factory UI when its standard input and its standard
+output are a terminal. With no terminal it shows no UI and writes its log
+lines to the standard error.
+
+| `factory run` | In a terminal | With no terminal |
+| --- | --- | --- |
+| The log lines | In `factory.log` in the state directory. The last line on the terminal names the file. | On the standard error |
+| It stops at | `q`, Ctrl+C, SIGINT, or SIGTERM | SIGINT or SIGTERM |
+| The exit status after a stop | 0 | 0 |
+
+`factory/src/main.ts` holds the four commands. Each client has one entry
+function.
+
+| Function | File |
+| --- | --- |
+| `runFactoryUi(server: ProjectServer, options: { project: string; endAlsoAt?: Promise<void> }): Promise<void>` | `factory/src/ui/factory/index.tsx` |
+| `runTrackerUi(tracker: TrackerClient, options: { project: string }): Promise<void>` | `factory/src/ui/tracker/index.tsx` |
+| `runMcpServer(deps: { server: ProjectServer; tracker: TrackerClient }): Promise<void>` | `factory/src/mcp/server.ts` |
+
+`runFactoryUi` and `runTrackerUi` resolve after the human quits and the
+terminal is in its normal mode again. `endAlsoAt` ends the factory UI when
+the promise resolves. `factory run` passes the promise of its stop signal.
+
+### Tools of the plugin
+
+| Tool | Calls | Gives |
+| --- | --- | --- |
+| `factory_status` | `server.getLoopState()` and `server.listTasks()` | The state of the polling loop, the count of tasks with each status, each live task, each blocked task with the reason, and the token totals |
+| `factory_pause` | `server.pauseProject()` | A confirmation |
+| `factory_resume` | `server.resumeProject()` | A confirmation |
+| `factory_create_task` with `desc`, `ready`, `dependsOn` | `tracker.createTask(desc, ready, dependsOn)` | The new task id |
+
+The tools are in `factory/src/mcp/tools.ts`. `factory_status` gives the
+answer as text and as structured content.
+
+### Keys
+
+| Key | Tracker UI | Factory UI |
+| --- | --- | --- |
+| Arrow keys, `h` `j` `k` `l` | Move between columns and cards | `j`, `k`, and the arrow keys move in a table |
+| `tab` | In the create form, moves to the next field | Moves to the next table |
+| `enter` | Opens the task view | Opens the task view |
+| `esc` | Goes back to the board. In a form, cancels. | Goes back to the overview |
+| `n` | Opens the create form | |
+| `Ctrl+S` | In the create form, creates the task | |
+| `space` | In the create form, changes the `ready` switch | |
+| `s` | In the task view, changes the status | Calls `stopProject` or `startProject`, after a confirmation |
+| `c` | In the task view, adds an update | |
+| `p` | | Calls `pauseProject` or `resumeProject` |
+| `q` | Quits, except in a form with a text field | Quits. In `factory run`, also stops the factory process. |
+
+The bottom line of each page shows its keys.
+
+## Behaviour
+
+### The tracker UI
+
+The page is a board on a terminal. `docs/images/tracker-ui.png` shows it.
+
+- The board has one column for each `Status`, in this order: `backlog`,
+  `ready`, `inProgress`, `needsInput`, `done`, `cancelled`. A column header
+  shows the status name and the count of its tasks.
+- On a narrow terminal the board shows the columns that fit and scrolls
+  sideways with the cursor.
+- One card is one task. It shows the task id, the first line of `desc`, and
+  the date of the last update. A task with no update shows no date.
+- A card shows a marker when a task in `dependsOn` is not `done`.
+- The task view shows `id`, `desc` as Markdown, `status`, `owner`,
+  `dependsOn`, and each `TaskUpdate`, oldest first.
+- The create form has the description, a `ready` switch, and `dependsOn` as
+  a list of ids. It calls `createTask`.
+- The board reads the tasks again each second and after each write. A
+  change by the factory process or by an editor shows with no key press.
+- Text of a task cannot move the cursor or change the colours.
+- An error of the tracker shows in the bottom line. The page stays open.
+
+### The factory UI
+
+The page is a dashboard on a terminal. `docs/images/factory-ui.png` shows
+it.
+
+| Element | Data |
+| --- | --- |
+| Header: the project name, the loop state, and `Streaming live` | `options.project`. The last `OrchestratorEventDto` of the factory feed. The feed is open. |
+| Tile `Running` and table `Running sessions`, with `TASK`, `AGENT`, `WORKSPACE`, `TURNS`, `TOKENS`, `SESSION`, `LAST EVENT` | Each `TaskInfo` with `live.status` equal to `running`. `AGENT` is `session.harness`. `WORKSPACE` is `local` for a worktree and the key for a devbox. |
+| Tile `Retrying` with the next due time, and table `Retry queue`, with `TASK`, `ATTEMPT`, `DUE`, `WORKSPACE`, `ERROR` | Each `TaskInfo` with `live.status` equal to `awaitingRetry`. `ATTEMPT` shows `live.retries` as lit dots. `DUE` is `live.nextAttempt`. `ERROR` is `live.error`. |
+| Tile `Blocked` and table `Blocked tasks`, with `TASK` and `REASON` | Each `TaskInfo` with `blockedReason` |
+| Tile `Total tokens`, with in and out | The sum of `session.tokensIn` and `session.tokensOut` over each `TaskInfo` |
+| List `Recent tasks` | The 5 tasks with the newest event in the factory feed, with the first line of `desc` and the time since the event |
+| Task view | `getTaskFeed(taskId)`: each stored event of the session, then each new one |
+
+The page reads `listTasks()` at the start, after each event of
+`getFactoryFeed()`, and each second. The read of each second keeps `TURNS`
+and `TOKENS` current, because a turn of a session emits no event in the
+factory feed. An event that comes during a read starts one more read after
+it. When the feed ends, the header shows `Connection lost` in place of
+`Streaming live`, and the page connects again after 1 second.
+
+`p` with a stopped polling loop shows a message that tells the human to
+press `s`.
+
+`factory ui` with no factory process prints a message that names the
+project and exits with 1. It calls `listTasks()` before it takes the
+screen, so the message stays on the terminal.
+
+### What holds for each page
+
+- Each page has an error boundary. An error of a view ends the page,
+  restores the terminal, and makes the command fail with the status 1.
+  Without an error boundary, OpenTUI draws the stack of a view error on the
+  screen.
+- The renderer of OpenTUI restores the terminal when it is destroyed. It
+  destroys itself at Ctrl+C and at each signal that ends the process.
+- The factory UI sets `consoleMode` to `disabled`. OpenTUI then leaves
+  `console` alone, and the log lines of `factory run` go to `factory.log`.
+
+UNVERIFIED: the three statements about OpenTUI. They come from the code of
+the two pages and from no page of the OpenTUI documents.
+
+### The plugin
+
+`plugin/` at the repository root is one plugin directory. `plugin/.mcp.json`
+starts `factory mcp`. `plugin/skills/status/SKILL.md` reports the state of
+the project with `factory_status`. `plugin/skills/plan/SKILL.md` plans work
+with the human and creates tasks with `factory_create_task`.
+
+`factory mcp` serves MCP on stdin and stdout until the client closes. With
+no factory process, `factory_status` gives a tool error that names the
+project.
+
+`factory/src/mcp/plugin-files.test.ts` proves the plugin directory with a
+real Claude Code session. The session loads `plugin/` with `--plugin-dir`
+and calls `factory_create_task`, and the tracker then has the new task.
+
+UNVERIFIED: that the one plugin directory loads in Codex. It has a
+`plugin/.codex-plugin/plugin.json` file, and no Codex session loaded it.
+
+### One executable in TypeScript on Bun
+
+Each part of factory is TypeScript on Bun. `./dev build`
+makes the one executable with `bun build --compile`. A machine that runs
+the executable needs no Bun and no JavaScript runtime.
+
+The two pages use OpenTUI with its React binding, `@opentui/react`. Shared
+parts of the two pages are in `factory/src/ui/kit/`. The facts about Bun and
+OpenTUI are in [ui-and-stack.md](../references/ui-and-stack.md).
+
+## Alternatives
+
+| Option | Why not |
+| --- | --- |
+| One UI process with two pages in one window | The tracker UI runs in a window separate from the factory UI, a decision of the human lead. Two commands give two pages in two windows, and the tracker UI works with no factory process. |
+| A factory process in Go with the UI in OpenTUI | Two languages, two toolchains, and two executables. The API types would exist two times. |
+| Bubble Tea or Ink in place of OpenTUI | OpenTUI is the default UI, a decision of the human lead. |
+| A command line client that pauses and resumes | The factory UI and the plugin each do that. |
+| An `Issues` tab in the factory UI | The tracker UI is the task view, in its own window. |
+| Trend lines in the tiles of the factory UI, and a link icon after a task id | The factory keeps no series data and no link of a task. |
+| Plugin tools for one task, for a stop of one task, and for a verdict | Each tool calls only `ProjectServer` and `TrackerClient`. They have no such method. |
+| A document view that the factory process serves | `ProjectServer` has no document method. |
+
+## Open questions
+
+- **Columns for a rework and for a merge.** `Status` has `needsInput` for a
+  human review, and it has no value for a rework or for a merge. The
+  tracker UI thus has no column for a rework and no column for a merge.
+- **Text selection in a page.** OpenTUI turns on the mouse modes of the
+  terminal. A human then needs the Shift key to select text. The setting
+  `useMouse: false` stops that, and it also stops the mouse wheel.
+- **A token count that is not known yet.** A session in its first turn shows
+  0 tokens. `TaskInfo.session` gives 0, not "not known".

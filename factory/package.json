@@ -1,0 +1,34 @@
+{
+  "name": "factory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun scripts/build.ts",
+    "typecheck": "bun scripts/typecheck.ts",
+    "check:imports": "bun scripts/check-imports.ts",
+    "check:leftovers": "bun scripts/check-leftovers.ts",
+    "check:package": "bun scripts/check-package.ts",
+    "check:docs": "bun scripts/check-docs.ts --paths",
+    "test": "bun run build && bun test --parallel ./scripts ./src ./tests/support ./tests/fixtures ./tests/agent-runner ./tests/blueprints ../demo",
+    "test:devbox": "bun test ./tests/devbox",
+    "demo": "bun run build && bun ../demo/run.ts",
+    "demo:setup": "bun run build && bun ../demo/setup.ts",
+    "screenshots": "bun ../demo/screenshots.ts",
+    "check": "bun run typecheck && bun run check:imports && bun run check:leftovers && bun run check:docs && bun run test && bun run demo"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@opentui/core": "0.9.10",
+    "@opentui/react": "0.9.10",
+    "react": "19.2.0",
+    "yaml": "2.8.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@microsoft/tui-test": "0.1.1",
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.3",
+    "typescript": "5.9.3"
+  }
+}

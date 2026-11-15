@@ -1,0 +1,38 @@
+project: demo
+slots: 3
+pollIntervalMs: 30000
+maxRetries: 3
+retryDelayMs: 10000
+tracker: { dir: tasks, idPrefix: FAC }
+workspace: { type: worktree, repo: ., baseBranch: main }
+harness: { type: claude, command: [claude] }
+
+agent:
+  model: opus
+  promptFile: ../lead.md
+  tools:
+    - name: confluence
+      url: https://mcp.example.com/confluence
+      headers: { Authorization: Bearer <token> }
+    - name: slack
+      url: https://mcp.example.com/slack
+      headers: { Authorization: Bearer <token> }
+
+workspaceFiles:
+  blueprints:
+    - ../implement.md
+    - ../plan.md
+    - ../debug.md
+    - ../hillclimb.md
+  agents:
+    - ../roles/planner.md
+    - ../roles/implementer.md
+    - ../roles/reviewer.md
+    - ../roles/merge.md
+    - ../roles/explorer.md
+    - ../roles/prototyper.md
+    - ../roles/investigator.md
+    - ../roles/benchmarker.md
+  skills:
+    - ../../skills/write-good-software
+    - ../../skills/technical-writing
