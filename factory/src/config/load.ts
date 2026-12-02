@@ -268,7 +268,8 @@ function stateOf(content: unknown, path: readonly PropertyKey[]): string {
     content,
   );
   if (value === undefined) return "is not set";
-  const holdsCredential = path.includes("headers") || (typeof value === "string" && holdsUserOrPasswordOfHttp(value));
+  const looksLikeUrlWithUserOrPassword = (text: string): boolean => /[a-z][a-z0-9+.-]*:[/\\]{2}[^/\\?#\s]*@/i.test(text);
+  const holdsCredential = path.includes("headers") || (typeof value === "string" && looksLikeUrlWithUserOrPassword(value));
   if (holdsCredential) return "is not valid";
   if (Array.isArray(value)) return value.length === 0 ? "is an empty list" : "is a list";
   if (typeof value === "object" && value !== null) return "is a map";

@@ -457,6 +457,17 @@ describe("loadConfig: a file that is not valid", () => {
     },
   );
 
+  test.each<[string, (settings: Settings, url: string) => void]>([
+    ["logger.endpoint", (settings, url) => void (settings.logger = { type: "otlp", endpoint: url })],
+    ["workspace.coderUrl", (settings, url) => void (settings.workspace = { ..._devbox(4, 1), coderUrl: url })],
+  ])("a URL with a user or a password that is not a valid URL fails, and the error does not have the value (%s)", async (key, edit) => {
+    for (const url of ["http://collector:not-a-real-password@", " ftp://collector:not-a-real-password@otel.example.com", "http:\\\\collector:not-a-real-password@otel.example.com"]) {
+      const { directory, file, env } = _makeProjectDir((settings) => edit(settings, url));
+
+      expect(await _errorOf(directory, env)).toBe(`${file}: \`${key}\` is not valid. It must be a URL that starts with http:// or https://.`);
+    }
+  });
+
   test("the logger `otlp` with no `endpoint` fails and names the key, and a logger of a different type refuses the key", async () => {
     const none = _makeProjectDir((settings) => {
       settings.logger = { type: "otlp" };

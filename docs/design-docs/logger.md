@@ -241,7 +241,9 @@ that fails loses its records.
   consequence for the task: a retry, or `needsInput`.
 - `logger.endpoint` holds no credential. `factory run` prints the endpoint
   as the place of the log, so `loadConfig` refuses an endpoint with a user
-  or a password, and its error does not print the value.
+  or a password, and its error does not print the value. For each key, an
+  error of `loadConfig` prints no value that looks like a URL with a user or
+  a password, also when the value is not a valid URL.
 - No record holds the token of the API Server, the token of a tracker tool
   session, or `CODER_API_TOKEN`. The devbox environment removes the Coder
   token from each message before it emits.
