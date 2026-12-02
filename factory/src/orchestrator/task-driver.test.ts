@@ -370,6 +370,9 @@ describe("a failure", () => {
     expect(_statusesOf(await rig.factoryEvents(), "FAC-1")).toEqual(["claimed", "running"]);
     expect(rig.opsOf("FAC-1").filter((op) => op === "prepare")).toHaveLength(3);
     expect(rig.warnings()).toEqual([]);
+    expect(rig.logger.records.filter(({ event }) => event === "task.blocked")).toEqual([
+      { event: "task.blocked", fields: { task: "FAC-1", reason: "workspaceCapacity" } },
+    ]);
     rig.project.pass();
   });
 

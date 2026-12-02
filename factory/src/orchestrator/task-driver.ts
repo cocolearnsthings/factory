@@ -145,7 +145,6 @@ class Driver implements TaskDriver {
   private launchEachClaimedTask(): void {
     for (const [id, liveTask] of this.liveTasks) {
       if (liveTask.status !== "claimed" || this.launching.has(id)) continue;
-      this.blocked.delete(id);
       const launch = (shutdown: AbortSignal): Promise<void> => this.launch(liveTask.task, shutdown);
       this.launchOutsideSteps(id, launch, (step, failure) => this.afterLaunch(step, id, failure));
     }
@@ -167,14 +166,15 @@ class Driver implements TaskDriver {
     for (const task of ready) {
       if (hasWorkOfAnEarlierClaim(task.id)) continue;
       if (!task.dependsOn.every((id) => done.has(id))) {
-        this.block(task.id, "dependsOn");
+        this.setBlocked(task.id, "dependsOn");
         waiting.add(task.id);
       } else if (this.slotsInUse() >= this.config.slots) {
-        this.block(task.id, "slots");
+        this.setBlocked(task.id, "slots");
         waiting.add(task.id);
       } else {
         try {
           step.set(task.id, await this.claim(task));
+          this.setBlocked(task.id, null);
           this.logger.emit("task.claimed", { task: task.id, freeSlots: this.config.slots - this.slotsInUse() });
         } catch (error) {
           this.logger.emit("task.claim.failed", { task: task.id, error: messageOf(error) });
@@ -184,7 +184,11 @@ class Driver implements TaskDriver {
     for (const id of this.blocked.keys()) if (!this.liveTasks.has(id) && !waiting.has(id)) this.blocked.delete(id);
   }
 
-  private block(id: TaskId, reason: BlockedReason): void {
+  private setBlocked(id: TaskId, reason: BlockedReason | null): void {
+    if (reason === null) {
+      this.blocked.delete(id);
+      return;
+    }
     if (this.blocked.get(id) === reason) return;
     this.blocked.set(id, reason);
     this.logger.emit("task.blocked", { task: id, reason });
@@ -211,14 +215,13 @@ class Driver implements TaskDriver {
   }
 
   private async afterLaunch(step: Step, id: TaskId, failure: LaunchException | null): Promise<void> {
+    this.setBlocked(id, failure?.reason === "workspaceCapacity" ? "workspaceCapacity" : null);
     if (failure === null) {
       step.apply(id, { type: "launched" });
     } else {
       const { retries } = liveTaskOf(this.liveTasks, id);
       step.apply(id, { type: "launchFailed", reason: failure.reason, error: failure.message, nowMs: Date.now() });
-      if (failure.reason === "workspaceCapacity") {
-        this.block(id, "workspaceCapacity");
-      } else {
+      if (failure.reason !== "workspaceCapacity") {
         this.logger.emit("task.launch.failed", { task: id, reason: failure.reason, error: failure.message, retries });
         this.emitScheduledRetry(id, failure.reason);
       }
