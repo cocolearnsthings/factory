@@ -343,6 +343,27 @@ find `factory`. Start Claude Code in the project directory:
 claude --plugin-dir <clone of this repository>/plugin
 ```
 
+A session with no plugin has no `factory` tools. It can follow a skill by
+its path, for example `plugin/skills/status/SKILL.md`. Each skill holds
+the command that calls one tool through `factory mcp --project <dir>`:
+
+```sh
+{ cat <<'EOF'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"shell","version":"0"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"factory_status","arguments":{}}}
+EOF
+sleep 2; } | factory mcp --project .
+```
+
+The output line with `"id":2` is the answer of the tool. The command has
+two needs:
+
+- The session must have permission to read the skill file and to run
+  `factory`.
+- Standard input must stay open until the answer arrives, because
+  `factory mcp` stops when its standard input closes. `sleep 2` does this.
+
 ### Blueprints
 
 A blueprint is one lead agent with a set of subagent roles, for example a

@@ -178,9 +178,22 @@ with the human and creates tasks with `factory_create_task`.
 no factory process, `factory_status` gives a tool error that names the
 project.
 
+Each skill holds one shell command that calls its tool through
+`factory mcp --project .`, for a session with no plugin. Such a session has
+no `factory` tools, and it reads the skill by its path. The command writes
+three MCP messages to the standard input of `factory mcp`, one on each
+line, and the output line with `"id":2` is the answer of the tool. The
+command keeps standard input open with `sleep 2`, because `factory mcp`
+stops when its standard input closes. The session must have permission to
+read the skill file and to run `factory`. The reason is that the tools stay
+the one way to reach the factory: a session with no plugin calls the same
+tool, and does not read the state directory.
+
 `factory/src/mcp/plugin-files.test.ts` proves the plugin directory with a
 real Claude Code session. The session loads `plugin/` with `--plugin-dir`
 and calls `factory_create_task`, and the tracker then has the new task.
+The test also runs the shell command of each skill with `bash` and no MCP
+client, and reads the answer of the tool.
 
 UNVERIFIED: that the one plugin directory loads in Codex. It has a
 `plugin/.codex-plugin/plugin.json` file, and no Codex session loaded it.
