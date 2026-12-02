@@ -7,7 +7,13 @@ of each turn, with the token counts of the turn.
 
 ## Task UI
 
-The images are screens of the built executable in a run of the demo.
+The factory UI and the tracker UI side by side, while Factory runs the tasks
+of its own repository:
+
+![The factory UI with three running sessions, next to the board of the tracker UI](docs/images/factory-in-progress.webp)
+
+A human made the image above. The four images below are screens of the built
+executable in a run of the demo.
 
 The factory UI of `factory run` shows the running sessions, the retry
 queue, the blocked tasks, the recent tasks, and the token totals:
@@ -482,8 +488,8 @@ no token count.
 
 ### The screenshots
 
-The images at the top of this file are screens of the end-to-end test. Make
-them again after a change to a UI:
+Four of the images at the top of this file are screens of the end-to-end
+test. Make them again after a change to a UI:
 
 ```sh
 ./dev demo && ./dev screenshots

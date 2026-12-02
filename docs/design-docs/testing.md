@@ -156,7 +156,7 @@ executable. `./dev demo` runs it.
 | `demo/setup.ts` | Makes the working directory. It removes the working directory and the workspaces of the run before. It fails with the name of the missing item when `git` or `claude` is absent, and when a factory process of the demo lives. |
 | `demo/run.ts` | The demo run |
 | `demo/processes.ts` | Reads the processes of the machine, so that the demo run can tell which harness process stays after a stop |
-| `demo/screenshots.ts` | Copies four screens of the last demo run to `docs/images/`, for `README.md`. It fails when the last demo run did not pass. `./dev screenshots` runs it. |
+| `demo/screenshots.ts` | Copies four screens of the last demo run to `docs/images/`, for `README.md`. It fails when the last demo run did not pass. `./dev screenshots` runs it. It does not change `docs/images/factory-in-progress.webp`, which a human made. |
 | `demo/seed/` | The application, the spec `factory.yaml`, 9 task files, and the prompt file |
 | `demo/working/` | The working directory. It is the project directory and the git repository of the application. Git ignores it. |
 | `demo/origin.git/` | A bare repository, the remote `origin` of `demo/working/`. `demo/setup.ts` makes it new. Git ignores it. |
