@@ -78,7 +78,7 @@ The code is the most complete explanation of the system. Names, types, and packa
 - Most changes need one or two lines in the document that owns the fact, or no document change.
 - A change to how a person uses the product can change `README.md`.
 - A change to the architecture can change `ARCHITECTURE.md` or a design doc.
-- A design doc describes the public interface of its component and why the component has its shape. It does not list internal config, arguments, or types that the code states.
+- A design doc describes the public interface of its component and why the component has its shape. It names an internal detail only to give a reason or a constraint that the code cannot show. It does not repeat what the code states.
 - A change does not get its own document, and no document keeps a list of decisions.
 
 ## No Comments
