@@ -18,8 +18,8 @@ Code. See "Run a blueprint with Claude Code alone".
 
 | Path | Content |
 | --- | --- |
-| `implement.md` | The lead plans, implements, and reviews in cycles, and leaves the reviewed change on the task branch. Roles: `planner`, `implementer`, `reviewer`. |
-| `plan.md` | The lead explores the problem from more than one point of view, writes a design document with a verification strategy, asks a human to approve it and to merge it, and then creates the tasks. Roles: `explorer`, `prototyper`. |
+| `implement.md` | The lead plans, implements, and reviews in cycles, and then merges the change. Roles: `planner`, `implementer`, `reviewer`. |
+| `plan.md` | The lead explores the problem from more than one point of view, writes a design document with a verification strategy, asks a human to approve it, and then creates the tasks. Roles: `explorer`, `prototyper`. |
 | `debug.md` | The lead gives each symptom to one investigator, finds the root cause, finds the other tasks with the same cause, and corrects the cause one time. Roles: `investigator`, `implementer`, `reviewer`. |
 | `hillclimb.md` | The lead makes one metric better in rounds: propose one change, run the benchmark, compare with the baseline, keep or discard. Roles: `planner`, `implementer`, `reviewer`, `benchmarker`. |
 | `lead.md` | The prompt file of a project whose tasks name a blueprint. The lead finds the blueprint file that the task names, or does the task directly when the task names none. It is also a valid subagent file of Claude Code. |
@@ -40,7 +40,7 @@ front matter tells the lead agent how to work.
 ```markdown
 ---
 name: implement
-description: A lead agent runs plan, implement, and review cycles for one task, and leaves the reviewed change on the task branch.
+description: A lead agent runs plan, implement, and review cycles for one task, and then merges the change into the base branch.
 roles:
   - planner
   - implementer
@@ -172,7 +172,8 @@ subagent. Four things that Factory does are absent:
   time as other work.
 - No queue, no retry, and no stored history. One command runs one task.
 - No section "Branches" in the prompt. Name the base branch in the task or
-  in the instruction files of the repository.
+  in the instruction files of the repository. A merge needs the base
+  branch on the remote `origin`.
 
 ## Change a blueprint
 

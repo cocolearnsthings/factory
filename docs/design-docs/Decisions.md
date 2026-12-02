@@ -127,7 +127,8 @@ selects a blueprint.
 | `blueprints-10` | The key is `workspaceFiles`. It has three optional lists of paths: `blueprints` and `agents` hold Markdown files, and `skills` holds directories with a `SKILL.md`. The default of each list is empty. An entry that is absent or has the wrong form, and two entries of one kind with the same last path part, are a `ConfigError`. The build makes no bundle. | [blueprints.md](blueprints.md) | planner, not confirmed |
 | `blueprints-11` | The copy goes to `.claude/blueprints/factory/`, `.claude/agents/factory/`, and `.claude/skills/<skill>/`. A `.gitignore` in each directory hides it from git. The Claude adapter sends one tar archive on stdin of one `sh` command through `exec`. Each launch removes the target directories and writes them new. A file that the repository tracks at a target path fails the launch with `failed`, and the launch changes no file. | [blueprints.md](blueprints.md) | planner, not confirmed |
 | `blueprints-12` | A blueprint name with no file moves the task to `needsInput`. The lead never uses a different blueprint in its place. | [blueprints.md](blueprints.md) | planner, not confirmed |
-| `blueprints-13` | No lead merges. A task ends with the reviewed change on its task branch, and a human merges it into the base branch on `origin`. The `plan` lead asks a human to merge the design document before it creates the tasks. | [blueprints.md](blueprints.md) | human lead |
+| `blueprints-13` | A merge of a task goes into the base branch and is complete when `origin` has it. The lead has no local merge. With no `origin` it asks a human. | [blueprints.md](blueprints.md) | human lead |
+| `blueprints-14` | The lead merges through a pull request of `gh`. A project whose `origin` is not on GitHub gets a question to a human in place of a merge. | [blueprints.md](blueprints.md) | human lead |
 
 ### Project Config
 

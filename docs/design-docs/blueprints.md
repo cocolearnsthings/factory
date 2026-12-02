@@ -9,8 +9,8 @@ task. The factory process checks no step of the lead.
 
 | Blueprint | The lead does | Roles | Skills |
 | --- | --- | --- | --- |
-| `implement` | Plan, implement, and review in cycles. Leave the reviewed change on the task branch. | `planner`, `implementer`, `reviewer` | `write-good-software` |
-| `plan` | Explore from more than one point of view. Prototype the options. Write a design document with a verification strategy. Ask a human until the human approves. Ask a human to merge it. Create the tasks. | `explorer`, `prototyper` | `write-good-software`, `technical-writing` |
+| `implement` | Plan, implement, and review in cycles. Merge the change. | `planner`, `implementer`, `reviewer` | `write-good-software` |
+| `plan` | Explore from more than one point of view. Prototype the options. Write a design document with a verification strategy. Ask a human until the human approves. Create the tasks. | `explorer`, `prototyper` | `write-good-software`, `technical-writing` |
 | `debug` | Give each symptom to one investigator. Find the root cause. Find the other tasks with the same cause. Correct the cause one time. | `investigator`, `implementer`, `reviewer` | `write-good-software` |
 | `hillclimb` | Build the benchmark tooling if the repository has none. Then, in rounds: propose one change, run the benchmark, compare with the baseline, keep or discard. | `planner`, `implementer`, `reviewer`, `benchmarker` | `write-good-software` |
 
@@ -391,11 +391,11 @@ process. [project-config.md](project-config.md) has those errors.
   the branch of the task and the base branch. With Claude Code alone, the
   prompt has no such section, and the lead takes the base branch from the
   task text, then from the instruction files of the repository.
-- **The merge.** No lead merges. A task ends with the reviewed change on
-  its task branch, and a human merges it into the base branch on `origin`.
-  The `plan` lead asks a human to merge the design document, and creates
-  the tasks in the session that gets the answer, because the branch of a
-  new task starts from the base branch on `origin`.
+- **The merge.** Each project has a remote `origin`. The lead pushes the
+  task branch, opens a pull request into the base branch with `gh`, and
+  merges it. A merge is complete when `origin` has it. The lead does not
+  move the local base branch of the human. With no `origin`, or with an
+  `origin` that `gh` cannot reach, the lead asks a human.
 - **Tasks with the same cause.** An agent has no tool that lists the tasks.
   The `debug` lead
   finds related work in the `factory/*` branches and writes the list of
@@ -467,5 +467,9 @@ through the factory process, and the copy in a devbox workspace.
 - **Tracker tools for `debug`.** A tool that lists the tasks by status, and
   a `taskId` argument of `update_task` for a comment on a different task,
   let the lead write to each task with the same cause.
+- **A remote that is not on GitHub.** The lead merges with `gh`. A project
+  whose `origin` is a bare repository or a different host gets a question
+  to a human in place of a merge. A `git push origin <task branch>:<base>`
+  path can serve such a project.
 - **The author of an update.** An `author` field of `TaskUpdate` removes the
   `Agent:` line of the `plan` lead.

@@ -346,7 +346,7 @@ claude --plugin-dir <clone of this repository>/plugin
 ### Blueprints
 
 A blueprint is one lead agent with a set of subagent roles, for example a
-lead that plans, implements, and reviews the change.
+lead that plans, implements, reviews, and then merges the change.
 `blueprints/` holds four blueprints, their role files, and the prompt file
 `lead.md`. The optional key `workspaceFiles` of `factory.yaml` lists the
 blueprint files, the subagent files, and the skill directories that Factory
