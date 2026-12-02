@@ -159,7 +159,7 @@ the `claude` harness, a git worktree for each task, and the task files in
 | `workspaceFiles.skills` | List of paths. Each one is a directory that holds `SKILL.md`. | `[]` | The Claude adapter, which copies each directory to `.claude/skills/` of the workspace |
 | `schedule` | List of `{ name, everyMs, promptFile }` | `[]` | The task driver, in `runSchedule` |
 | `logger.type` | `file`, `stderr`, `jsonl`, or `otlp` | `file`, when the file has no `logger` key. A `logger` key must hold `type`. | `main.ts`, to select where the log records and the metrics go |
-| `logger.endpoint` | URL that starts with `http://` or `https://`, for `otlp` only. The logger adds `/v1/logs` and `/v1/metrics` to it. | none | The `otlp` logger |
+| `logger.endpoint` | URL that starts with `http://` or `https://`, for `otlp` only. It has no user and no password: `loadConfig` refuses them, and its error does not print the value. The logger adds `/v1/logs` and `/v1/metrics` to it. | none | The `otlp` logger |
 
 The meaning of each key is in the doc of its reader:
 [server.md](server.md) for `slots`, `pollIntervalMs`, `maxRetries`,

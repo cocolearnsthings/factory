@@ -88,7 +88,7 @@ Each other key has a default:
 | `harness` | `{ type: claude, command: [claude] }`. It is the agent program, `claude` or `codex`, and the command that starts it. |
 | `agent.tools` | `[]`. It lists the tool servers that the agent gets in addition to the tracker tools. |
 | `stateDir` | `~/.local/state/factory/<project>`. It holds the stored events, the log, and the worktrees. See "Where Factory keeps its files". |
-| `logger` | `{ type: file }`. It selects where the log of the factory process goes: `file`, `stderr`, `jsonl`, or `otlp`. `otlp` also needs `logger.endpoint`, the address of an OpenTelemetry collector. See "The log of the factory process". |
+| `logger` | `{ type: file }`. It selects where the log of the factory process goes: `file`, `stderr`, `jsonl`, or `otlp`. `otlp` also needs `logger.endpoint`, the address of an OpenTelemetry collector, with no user and no password. See "The log of the factory process". |
 | `slots` | 3 sessions at one time |
 | `pollIntervalMs` | 30000 |
 | `maxRetries` | 3 |

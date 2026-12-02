@@ -177,7 +177,13 @@ const FACTORY_YAML = map({
         map({ type: z.literal("file") }),
         map({ type: z.literal("stderr") }),
         map({ type: z.literal("jsonl") }),
-        map({ type: z.literal("otlp"), endpoint: httpUrl() }),
+        map({
+          type: z.literal("otlp"),
+          endpoint: httpUrl().refine(
+            (url) => !holdsUserOrPasswordOfHttp(url),
+            "It must have no user and no password, because Factory prints the endpoint. Send to a collector on this machine that adds the credential.",
+          ),
+        }),
       ],
       { error: (issue) => (issue.code === "invalid_union" ? `The valid values are: ${LOGGER_TYPES.join(", ")}.` : MAP_RULE) },
     )

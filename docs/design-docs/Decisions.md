@@ -177,6 +177,8 @@ selects a blueprint.
 | `logger-6` | A sink that fails does not stop the factory process. The standard error gets one line when the sink fails and one when it works again. | [logger.md](logger.md) | planner, not confirmed |
 | `logger-7` | No file below `factory/src/` calls `console`, except `main.ts`, the UIs, and the tests. | [logger.md](logger.md) | planner, not confirmed |
 | `logger-8` | `./dev demo:logs` runs the demo one time for each logger type and reads each event and each metric from the sink. It is not part of `./dev check`. | [logger.md](logger.md) | human lead |
+| `logger-9` | `logger.endpoint` has no user and no password. `loadConfig` refuses them, and its error does not print the value. | [logger.md](logger.md) | reviewer, not confirmed |
+| `logger-10` | `session.ended` has the outcome `stopped` when Factory stopped the session, and `errored` only for a session that failed with no stop. | [logger.md](logger.md) | reviewer, not confirmed |
 
 ### User interfaces
 

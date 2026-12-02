@@ -237,6 +237,9 @@ that fails loses its records.
   for a request that the API Server refuses before it finds a route.
 - Each component emits a failure one time. The task driver emits the
   consequence for the task: a retry, or `needsInput`.
+- `logger.endpoint` holds no credential. `factory run` prints the endpoint
+  as the place of the log, so `loadConfig` refuses an endpoint with a user
+  or a password, and its error does not print the value.
 - No record holds the token of the API Server, the token of a tracker tool
   session, or `CODER_API_TOKEN`. The devbox environment removes the Coder
   token from each message before it emits.
@@ -280,8 +283,9 @@ file tracker, which emits `tracker.file.skipped`.
   `logger.endpoint` to Claude Code as `OTEL_*` variables or to Codex as
   `[otel]` keys. A human sets them in the environment of the factory
   process.
-- **Authentication of the `otlp` endpoint.** The key has no headers. A
-  collector on the same machine adds them.
+- **Authentication of the `otlp` endpoint.** The key has no headers, and
+  `loadConfig` refuses an `endpoint` with a user or a password. A collector
+  on the same machine adds the credential.
 - **A session with no count.** A session that a stop ends has no
   `session.turn.completed`, so the token metrics miss it
   ([storage.md](storage.md)).

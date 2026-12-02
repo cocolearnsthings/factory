@@ -443,6 +443,20 @@ describe("loadConfig: a file that is not valid", () => {
     expect(await _errorOf(directory, env)).toBe(`${file}: \`logger.type\` is "nope". The valid values are: file, stderr, jsonl, otlp.`);
   });
 
+  test.each(["https://collector:not-a-real-password@otel.example.com", "http://not-a-real-password@127.0.0.1:4318"])(
+    "the logger `otlp` with a user or a password in `endpoint` fails, and the error does not have the endpoint (%s)",
+    async (endpoint) => {
+      const { directory, file, env } = _makeProjectDir((settings) => {
+        settings.logger = { type: "otlp", endpoint };
+      });
+
+      expect(await _errorOf(directory, env)).toBe(
+        `${file}: \`logger.endpoint\` is not valid. It must have no user and no password, because Factory prints the endpoint. ` +
+          "Send to a collector on this machine that adds the credential.",
+      );
+    },
+  );
+
   test("the logger `otlp` with no `endpoint` fails and names the key, and a logger of a different type refuses the key", async () => {
     const none = _makeProjectDir((settings) => {
       settings.logger = { type: "otlp" };
