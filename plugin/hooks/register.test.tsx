@@ -153,6 +153,34 @@ for (const [command, before, after] of [
   })
 }
 
+test('a press that fails shows fixed words in a toast, and the token stays out of each output', async ($, on) => {
+  const clock = mock.clock(on)
+  const factory = _makeFactory(on, { loop: 'running', tasks: TASKS })
+  const stored: unknown[] = []
+  on('state.set', (_, e, next) => {
+    stored.push(e.value)
+
+    return next(e)
+  })
+  await $.session.start(SESSION)
+  await clock.settle()
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  factory.world.endpointText = `{"url":"${URL}","token":${TOKEN}}`
+  await ui.press({ key: 'pause' })
+
+  expect(factory.toasts).toEqual([
+    'factory pause: The file /state/demo/endpoint.json is not JSON.',
+  ])
+  expect(factory.requests.map(({ method }) => method)).not.toContain('POST')
+  expect(await ui.find({ type: 'Text', text: 'No factory process answers.' })).toBeDefined()
+  expect(JSON.stringify(await ui.drawn())).not.toContain(TOKEN)
+  expect(JSON.stringify(stored)).toContain('"kind":"noProcess"')
+  expect(JSON.stringify(stored)).not.toContain(TOKEN)
+  expect(JSON.stringify(factory.statuses)).not.toContain(TOKEN)
+  await ui.unmount()
+})
+
 for (const [fault, cause] of [
   ['noEndpointFile', 'The file /state/demo/endpoint.json does not exist.'],
   ['status401', 'The factory process answered `GET /api/v1/project` with the status 401.'],
