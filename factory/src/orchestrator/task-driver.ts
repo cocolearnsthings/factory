@@ -185,7 +185,7 @@ class Driver implements TaskDriver {
     }
     for (const id of this.endedTasksWithTeardown) if (!ended.has(id)) this.endedTasksWithTeardown.delete(id);
     for (const id of ended) {
-      if (this.liveTasks.has(id) || this.endedTasksWithTeardown.has(id)) continue;
+      if (this.liveTasks.has(id) || this.endedTasksWithTeardown.has(id) || this.workspaceBeingRemoved.has(id)) continue;
       this.endedTasksWithTeardown.add(id);
       this.teardownOutsideSteps(id, id);
     }

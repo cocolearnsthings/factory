@@ -270,9 +270,11 @@ after a restart of the factory process. The task driver keeps the ids of
 the `done` and `cancelled` tasks that got a `teardown`, in memory only. A
 task in that set gets no second `teardown`. A task that a human moves out
 of `done` or `cancelled` leaves the set, so that task gets a `teardown` at
-its next end. A `teardown` that fails gives one warning and
-gets no second attempt in the same factory process. The next start tries
-again.
+its next end. The queue holds one `teardown` for each task at most. A task
+that ends again while the task driver still removes its workspace gets its
+next `teardown` on a later beat, after the removal ends. A `teardown` that
+fails gives one warning and gets no second attempt in the same factory
+process. The next start tries again.
 
 The cost of step 2 is two more task lists for each beat, `done` and
 `cancelled`. On the first beat after a start, each `done` or `cancelled`

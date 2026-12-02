@@ -931,10 +931,31 @@ describe("the workspace of a task that a human moves to done or cancelled", () =
     rig.move("FAC-1", "needsInput");
     await rig.taskDriver.run();
     rig.move("FAC-1", "cancelled");
+    const teardowns = (): string[] => rig.opsOf("FAC-1").filter((op) => op === "teardown");
+    await _beatUntil(rig, () => teardowns().length === 2, "the task FAC-1 has a second teardown");
     await rig.taskDriver.run();
     await rig.taskDriver.shutdown();
 
-    expect(rig.opsOf("FAC-1").filter((op) => op === "teardown")).toHaveLength(2);
+    expect(teardowns()).toHaveLength(2);
+    rig.project.pass();
+  });
+
+  test("a task that ends two times during its first teardown, and that a human then moves to ready, keeps the workspace of its new session", async () => {
+    const rig = await _makeRig({ name: "driver-two-ends-during-teardown", tasks: ["FAC-1"], script: { plan: () => "hang" } });
+    const endEachHeldTeardown = _holdEachTeardown(rig);
+    rig.move("FAC-1", "done");
+    await rig.taskDriver.run();
+    rig.move("FAC-1", "needsInput");
+    await rig.taskDriver.run();
+    rig.move("FAC-1", "done");
+    await rig.taskDriver.run();
+    await endEachHeldTeardown();
+
+    rig.move("FAC-1", "ready");
+    await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
+    await endEachHeldTeardown();
+
+    expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(true);
     rig.project.pass();
   });
 });
@@ -1179,6 +1200,21 @@ function _refuseRemovalsBelow(rig: Rig, directory: string): () => void {
   chmodSync(directory, noWritePermission);
   rig.project.onClose(allowRemovals);
   return allowRemovals;
+}
+
+function _holdEachTeardown(rig: Rig): () => Promise<void> {
+  const { environment } = rig.fixture.runtime;
+  const teardown = environment.teardown.bind(environment);
+  const held: (() => Promise<void>)[] = [];
+  spyOn(environment, "teardown").mockImplementation(
+    (key, spec) =>
+      new Promise<void>((resolve, reject) => {
+        held.push(() => teardown(key, spec).then(resolve, reject));
+      }),
+  );
+  return async () => {
+    for (const end of held.splice(0)) await end();
+  };
 }
 
 function _hangFirstSessionOf(workspaceKey: string) {
