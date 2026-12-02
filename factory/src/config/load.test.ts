@@ -217,6 +217,17 @@ describe("loadConfig: a valid file", () => {
     expect((await loadConfig(directory, env)).harness).toEqual({ type: "codex", command: ["codex", "app-server"] });
   });
 
+  test("loads each `logger.type`, and `otlp` with its `endpoint`", async () => {
+    const loggers: Config["logger"][] = [{ type: "file" }, { type: "stderr" }, { type: "jsonl" }, { type: "otlp", endpoint: "http://127.0.0.1:4318" }];
+    for (const logger of loggers) {
+      const { directory, env } = _makeProjectDir((settings) => {
+        settings.logger = logger;
+      });
+
+      expect((await loadConfig(directory, env)).logger).toEqual(logger);
+    }
+  });
+
   test("loads a harness program that is not installed", async () => {
     const { directory, env } = _makeProjectDir((settings) => {
       settings.harness.command = ["factory-test-no-such-program"];
@@ -422,6 +433,28 @@ describe("loadConfig: a file that is not valid", () => {
     });
 
     expect(await _errorOf(directory, env)).toBe(`${file}: \`harness.type\` is "gemini". The valid values are: claude, codex.`);
+  });
+
+  test("an unknown `logger.type` fails with the value and the list `file, stderr, jsonl, otlp`", async () => {
+    const { directory, file, env } = _makeProjectDir((settings) => {
+      settings.logger = { type: "nope" };
+    });
+
+    expect(await _errorOf(directory, env)).toBe(`${file}: \`logger.type\` is "nope". The valid values are: file, stderr, jsonl, otlp.`);
+  });
+
+  test("the logger `otlp` with no `endpoint` fails and names the key, and a logger of a different type refuses the key", async () => {
+    const none = _makeProjectDir((settings) => {
+      settings.logger = { type: "otlp" };
+    });
+    const ofOtherType = _makeProjectDir((settings) => {
+      settings.logger = { type: "file", endpoint: "http://127.0.0.1:4318" };
+    });
+
+    expect(await _errorOf(none.directory, none.env)).toBe(`${none.file}: \`logger.endpoint\` is not set. It must be a text value that is not empty.`);
+    expect(await _errorOf(ofOtherType.directory, ofOtherType.env)).toBe(
+      `${ofOtherType.file}: \`logger.endpoint\` is not a known key. The valid keys are: type.`,
+    );
   });
 
   test("`harness.command` has one entry or more, and each entry is a text that is not empty", async () => {
