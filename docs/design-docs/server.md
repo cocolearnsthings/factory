@@ -266,7 +266,12 @@ task driver still removes gets no claim before the removal ends.
 
 Step 2 of `run()` removes the workspace of a task that ends while it is not
 live. An example is a `needsInput` task that a human moves to `done`, also
-after a restart of the factory process. The task driver keeps the ids of
+after a restart of the factory process. A second example is a task that a
+human took from the factory, with the status `inProgress` and a different
+owner. When the human moves that task to `done` or `cancelled`, the next
+beat removes its workspace, with the work in it that is not committed.
+
+The task driver keeps the ids of
 the `done` and `cancelled` tasks that got a `teardown`, in memory only. A
 task in that set gets no second `teardown`. A task that a human moves out
 of `done` or `cancelled` leaves the set, so that task gets a `teardown` at
