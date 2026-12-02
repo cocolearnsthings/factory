@@ -126,7 +126,7 @@ const DEVBOX: WorkspaceSpec = {
 const SPEC: Spec = {
   workspace: DEVBOX,
   harness: { type: "claude", command: ["claude"] },
-  agent: { model: "haiku", promptFile: "/project/.factory/implementer.md", tools: [] },
+  agent: { model: "haiku", promptFile: "/project/.factory/implementer.md", autoCompactTokens: 280_000, tools: [] },
 };
 const WORKING_DIR = absolutePath(REPO);
 const WORKSPACE: Workspace = {

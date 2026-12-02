@@ -52,7 +52,11 @@ export type WorkspaceSpec =
 export type HarnessType = 'claude' | 'codex';
 export interface HarnessSpec { type: HarnessType; command: string[] }
 
-export interface AgentSpec { model: string; promptFile: string; tools: McpHttpServer[] }
+/**
+ * `autoCompactTokens` is the context size, in tokens, at which the harness
+ * compacts the context of an agent into a summary.
+ */
+export interface AgentSpec { model: string; promptFile: string; autoCompactTokens: number; tools: McpHttpServer[] }
 export interface McpHttpServer { name: string; url: string; headers: Record<string, string> }
 
 /**
@@ -150,6 +154,7 @@ the `claude` harness, a git worktree for each task, and the task files in
 | `harness.command` | List of strings, 1 entry or more | `[claude]`, when the file has no `harness` key | `Workspace.startHarnessCommand`. `[claude]` for Claude Code. `[codex, app-server]` for Codex. |
 | `agent.model` | String | none | The harness adapter |
 | `agent.promptFile` | Path of a file that exists | none | The launcher |
+| `agent.autoCompactTokens` | Integer, 1 or more | 280000 | The harness adapter |
 | `agent.tools` | List of `{ name, url, headers }`. `url` starts with `http://` or `https://`. | `[]` | The harness adapter |
 | `workspaceFiles.blueprints` | List of paths. Each one is a file with a name that ends with `.md`. | `[]` | The Claude adapter, which copies each file to `.claude/blueprints/factory/` of the workspace |
 | `workspaceFiles.agents` | List of paths. Each one is a file with a name that ends with `.md`. It is a subagent file of Claude Code. | `[]` | The Claude adapter, which copies each file to `.claude/agents/factory/` of the workspace |
@@ -160,7 +165,7 @@ The meaning of each key is in the doc of its reader:
 [server.md](server.md) for `slots`, `pollIntervalMs`, `maxRetries`,
 `retryDelayMs`, and `schedule`. [tracker.md](tracker.md) for `tracker`.
 [agent-runner.md](agent-runner.md) for `workspace`, `harness`, and
-`blueprint`. [blueprints.md](blueprints.md) for `workspaceFiles`.
+`agent`. [blueprints.md](blueprints.md) for `workspaceFiles`.
 
 ### The state directory
 

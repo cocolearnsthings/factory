@@ -655,7 +655,7 @@ async function _makeRepo() {
   const spec: Spec = {
     workspace: workspaceSpec,
     harness: { type: "claude", command: ["claude", "--from-the-spec"] },
-    agent: { model: "haiku", promptFile: join(dir, "prompt.md"), tools: [] },
+    agent: { model: "haiku", promptFile: join(dir, "prompt.md"), autoCompactTokens: 280_000, tools: [] },
   };
   return { dir, repo, origin, root, outside, spec, workspaceSpec };
 }

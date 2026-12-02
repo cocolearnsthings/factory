@@ -25,7 +25,7 @@ describe("loadConfig: a valid file", () => {
         "workspace: { type: worktree, repo: ., baseBranch: main }   # defaults: repo is the project directory, baseBranch is main, root is <stateDir>/workspaces",
         '# or: { type: devbox, coderUrl: "https://coder.example.com", repo: /home/coder/work/demo, baseBranch: main, template: t, preset: p, maxWorkspaces: 4, poolSize: 1 }',
         "harness: { type: claude, command: [claude] }             # or type: codex, command: [codex, app-server]",
-        "agent: { model: sonnet, promptFile: .factory/implementer.md, tools: [] }",
+        "agent: { model: sonnet, promptFile: .factory/implementer.md, autoCompactTokens: 200000, tools: [] }   # default of autoCompactTokens: 280000",
         '# an entry of tools: { name: docs, url: "https://example.com/mcp", headers: {} }',
         "schedule: []             # default []. An entry: { name, everyMs, promptFile }",
         "",
@@ -43,7 +43,7 @@ describe("loadConfig: a valid file", () => {
       tracker: { dir: join(directory, "tasks"), idPrefix: "FAC" },
       workspace: { type: "worktree", repo: directory, baseBranch: "main", setupCommand: null, root: join(directory, ".factory", "history", "workspaces") },
       harness: { type: "claude", command: ["claude"] },
-      agent: { model: "sonnet", promptFile: join(directory, ".factory", "implementer.md"), tools: [] },
+      agent: { model: "sonnet", promptFile: join(directory, ".factory", "implementer.md"), autoCompactTokens: 200_000, tools: [] },
       workspaceFiles: { blueprints: [], agents: [], skills: [] },
       schedule: [],
     });
@@ -66,7 +66,7 @@ describe("loadConfig: a valid file", () => {
       tracker: { dir: join(directory, ".factory", "tasks"), idPrefix: "TASK" },
       workspace: { type: "worktree", repo: directory, baseBranch: "main", setupCommand: null, root: join(stateHome, "factory", "demo", "workspaces") },
       harness: { type: "claude", command: ["claude"] },
-      agent: { model: "sonnet", promptFile: join(directory, ".factory", "implementer.md"), tools: [] },
+      agent: { model: "sonnet", promptFile: join(directory, ".factory", "implementer.md"), autoCompactTokens: 280_000, tools: [] },
       workspaceFiles: { blueprints: [], agents: [], skills: [] },
       schedule: [],
     });
@@ -248,7 +248,7 @@ describe("loadConfig: a valid file", () => {
       tracker: { dir: project.trackerDir, idPrefix: "FAC" },
       workspace: { type: "worktree", repo: project.projectDir, baseBranch: "main", setupCommand: null, root: join(project.stateDir, "workspaces") },
       harness: { type: "claude", command: ["claude"] },
-      agent: { model: "haiku", promptFile: project.promptFile, tools: [] },
+      agent: { model: "haiku", promptFile: project.promptFile, autoCompactTokens: 280_000, tools: [] },
       workspaceFiles: { blueprints: [], agents: [], skills: [] },
       schedule: [],
     });
@@ -293,6 +293,7 @@ describe("loadConfig: a file that is not valid", () => {
     ["maxRetries", (settings: Settings) => (settings.maxRetries = 0)],
     ["retryDelayMs", (settings: Settings) => (settings.retryDelayMs = 0)],
     ["workspace.maxWorkspaces", (settings: Settings) => (settings.workspace = _devbox(0, 0))],
+    ["agent.autoCompactTokens", (settings: Settings) => (settings.agent.autoCompactTokens = 0)],
     [
       "schedule[0].everyMs",
       (settings: Settings) => (settings.schedule = [{ name: "clean-up", everyMs: 0, promptFile: ".factory/clean-up.md" }]),

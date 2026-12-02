@@ -637,6 +637,8 @@ sequence.
 | `--session-id <uuid>` | The adapter makes the session id before the process starts |
 | `--mcp-config <directory>/mcp.json` | `agent.tools`, in a private file. The argument is the last one. It is absent when `agent.tools` is empty. |
 
+- The adapter adds `CLAUDE_CODE_AUTO_COMPACT_WINDOW` with the value of
+  `agent.autoCompactTokens` to `entireEnv` of the harness command.
 - The `--agents` value has 131071 bytes at most, because that is the limit
   of one argument of a process on Linux. A longer prompt file fails the
   launch with the size.
@@ -776,7 +778,7 @@ adds no argument and writes no file. It copies no file of
 | `developerInstructions` | The content of `agent.promptFile` |
 | `approvalPolicy` | `never` |
 | `sandbox` | `danger-full-access` |
-| `config` | One entry `mcp_servers.<name>` with `{ url, http_headers }` for each tool server of `agent.tools`, and `projects.<cwd>.trust_level: trusted` |
+| `config` | One entry `mcp_servers.<name>` with `{ url, http_headers }` for each tool server of `agent.tools`, `model_auto_compact_token_limit` with the value of `agent.autoCompactTokens`, and `projects.<cwd>.trust_level: trusted` |
 
 - `approvalPolicy: never` with `sandbox: danger-full-access` matches
   `bypassPermissions` of Claude Code. The agent runs each command with no

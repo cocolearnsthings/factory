@@ -302,7 +302,7 @@ async function _makeRig(name: string, harnessCommand: string[] = CODEX_COMMAND):
   const spec: Spec = {
     workspace: { type: "worktree", repo: project.projectDir, baseBranch: "main", setupCommand: null, root: join(project.root, "workspaces") },
     harness: { type: "codex", command: harnessCommand },
-    agent: { model: MODEL, promptFile: project.promptFile, tools: [] },
+    agent: { model: MODEL, promptFile: project.promptFile, autoCompactTokens: 280_000, tools: [] },
   };
   const commands: Command[] = [];
   const processes = (): number[] => _processesWhere("environ", `TMPDIR=${privateFilesRoot}\0`);

@@ -240,7 +240,7 @@ const WORKSPACE_SPEC: WorkspaceSpec = { type: "worktree", repo: "/repo", baseBra
 const SPEC: Spec = {
   workspace: WORKSPACE_SPEC,
   harness: { type: "claude", command: ["claude"] },
-  agent: { model: "haiku", promptFile: "/repo/.factory/implementer.md", tools: [] },
+  agent: { model: "haiku", promptFile: "/repo/.factory/implementer.md", autoCompactTokens: 280_000, tools: [] },
 };
 
 function _makeFixture(plan: (key: string, attempt: number) => FixturePlan): FakeAgentRuntime {

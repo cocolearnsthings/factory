@@ -48,6 +48,7 @@ export function threadStart(cwd: string, agent: AgentSpec, instructions: string)
       ...EACH_PERMISSION_APPROVED_AND_NO_SANDBOX,
       config: {
         ...toolServersInThreadConfigNotInArguments(agent.tools),
+        model_auto_compact_token_limit: agent.autoCompactTokens,
         // Do NOT remove this entry. Without a trust level for the directory, `thread/start` with a sandbox that
         // can write `cwd` records the repository as trusted in `config.toml` of the Codex home of the user, and
         // nothing removes that record. `trusted` is the level that Codex then gives by itself.

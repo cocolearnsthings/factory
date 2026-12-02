@@ -152,6 +152,7 @@ const FACTORY_YAML = map({
   agent: map({
     model: text(),
     promptFile: path(),
+    autoCompactTokens: integerFrom(1).default(280_000),
     tools: listOf(
       map({
         name: text().refine(
