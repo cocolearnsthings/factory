@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
@@ -342,6 +342,9 @@ describe("a failure", () => {
     ]);
     expect(rig.opsOf("FAC-1")).not.toContain("teardown");
     expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(true);
+    expect(rig.logger.records.filter(({ event }) => event === "task.failed")).toEqual([
+      { event: "task.failed", fields: { task: "FAC-1", error: "fake agent runtime: the agent of 'FAC-1' failed" } },
+    ]);
     rig.project.pass();
   });
 
@@ -562,9 +565,28 @@ describe("the claim of a task", () => {
       ["FAC-3", "ready", "slots"],
       ["FAC-1", "inProgress", undefined],
     ]);
+    expect(rig.logger.records.filter(({ event }) => event === "task.blocked")).toEqual([
+      { event: "task.blocked", fields: { task: "FAC-2", reason: "dependsOn" } },
+      { event: "task.blocked", fields: { task: "FAC-3", reason: "slots" } },
+    ]);
 
     rig.move("FAC-3", "backlog");
     expect((await rig.taskInfo("FAC-3")).blockedReason).toBeUndefined();
+    rig.project.pass();
+  });
+
+  test("a claim that the tracker refuses gives a warning, starts no session, and the next beat claims the task", async () => {
+    const rig = await _makeRig({ name: "driver-claim-fails", tasks: ["FAC-1"], script: { plan: () => "hang" } });
+    const refusal = spyOn(rig.tracker, "updateTask").mockRejectedValueOnce(new Error("the tracker refused the claim"));
+
+    await rig.taskDriver.run();
+
+    expect(refusal).toHaveBeenCalledTimes(1);
+    expect(rig.warnings()).toEqual([{ event: "task.claim.failed", fields: { task: "FAC-1", error: "the tracker refused the claim" } }]);
+    expect(rig.taskDriver.liveTasks.size).toBe(0);
+    expect(rig.fixture.calls).toEqual([]);
+
+    await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
     rig.project.pass();
   });
 
@@ -877,6 +899,22 @@ describe("recover and shutdown", () => {
     rig.project.pass();
   });
 
+  test("a session that refuses to close gives a warning, and the stop continues", async () => {
+    const rig = await _makeRig({ name: "driver-close-fails", tasks: ["FAC-1"], script: { plan: () => "hang" } });
+    await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
+    const session = rig.taskDriver.sessions.get("FAC-1");
+    if (session === undefined) throw new Error("the task FAC-1 has no session");
+    spyOn(session, "close").mockRejectedValue(new Error("the harness process does not exit"));
+
+    await rig.taskDriver.shutdown();
+
+    expect(rig.warnings()).toEqual([
+      { event: "session.stop.failed", fields: { task: "FAC-1", session: session.sessionId, error: "the harness process does not exit" } },
+    ]);
+    expect(rig.taskDriver.sessions.size).toBe(0);
+    rig.project.pass();
+  });
+
   test("shutdown gives a task whose session ended with no error its status, and the next recover takes only the task whose session the shutdown cut", async () => {
     const rig = await _makeRig({
       name: "driver-shutdown-finished",
@@ -992,6 +1030,37 @@ describe("the schedule", () => {
       });
     }
     expect(await rig.taskDriver.listTasks()).toEqual([]);
+    const startsInTheLog = (name: string) => rig.logger.records.filter(({ event, fields }) => event === "schedule.started" && fields.job === name);
+    for (const { name } of schedule) {
+      expect(startsInTheLog(name).length).toBeGreaterThanOrEqual(3);
+      expect(startsInTheLog(name)[0]).toEqual({ event: "schedule.started", fields: { job: name } });
+    }
+    expect(rig.warnings()).toEqual([]);
+    rig.project.pass();
+  });
+
+  test("a scheduled job whose launch fails, and one whose session fails, each give the warning `schedule.failed`", async () => {
+    const rig = await _makeRig({
+      name: "driver-schedule-fails",
+      tasks: [],
+      config: { schedule },
+      files,
+      script: { plan: (key) => (key === "schedule-documentation-clean-up" ? "failLaunch" : "failRun") },
+    });
+    const ofTheSchedule = () => rig.logger.records.filter(({ event }) => event.startsWith("schedule."));
+    const failed = (job: string) => ofTheSchedule().some(({ event, fields }) => event === "schedule.failed" && fields.job === job);
+
+    await _beatUntil(rig, () => schedule.every(({ name }) => failed(name)), "each job failed one time or more");
+
+    expect(ofTheSchedule()).toContainEqual({
+      event: "schedule.failed",
+      fields: { job: "documentation-clean-up", error: "fake agent runtime: cannot launch the harness in the workspace 'schedule-documentation-clean-up'" },
+    });
+    expect(ofTheSchedule()).toContainEqual({ event: "schedule.started", fields: { job: "skills-clean-up" } });
+    expect(ofTheSchedule()).toContainEqual({
+      event: "schedule.failed",
+      fields: { job: "skills-clean-up", error: "fake agent runtime: the agent of 'schedule-skills-clean-up' failed" },
+    });
     rig.project.pass();
   });
 

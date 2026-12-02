@@ -179,6 +179,11 @@ minimum, and a maximum.
 `EVENTS`: each event with its level, and each metric with its kind, its
 unit, its attributes, and its events.
 
+The same test file fails when no test file of a component has the name of
+an event. The name in a test file does not prove an assertion. A new event
+gets one assertion on its fields for each place that emits it, in the test
+file of that component.
+
 ## Behaviour
 
 ### The records

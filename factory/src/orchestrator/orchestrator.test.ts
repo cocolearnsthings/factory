@@ -225,6 +225,9 @@ describe("the events and the errors of the loop", () => {
         currentTime: expect.any(String),
       })),
     );
+    expect(rig.logger.records.filter(({ event }) => event === "loop.changed")).toEqual(
+      ["start", "pause", "resume", "stop"].map((action) => ({ event: "loop.changed", fields: { action } })),
+    );
     rig.project.pass();
   });
 
@@ -274,6 +277,9 @@ describe("the events and the errors of the loop", () => {
       event: "loop.beat.failed",
       fields: { error: expect.stringContaining("events.jsonl") },
     });
+    const beats = rig.logger.records.filter(({ event }) => event === "loop.beat");
+    expect(beats).toContainEqual({ event: "loop.beat", fields: { state: "running", outcome: "failed", durationMs: expect.any(Number) } });
+    expect(beats.at(-1)).toEqual({ event: "loop.beat", fields: { state: "running", outcome: "ok", durationMs: expect.any(Number) } });
     rig.project.pass();
   });
 });

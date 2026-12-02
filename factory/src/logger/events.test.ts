@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { EVENTS } from "./events.ts";
 
@@ -49,6 +49,20 @@ test("no metric attribute is a task, a session, or a workspace", () => {
   const attributes = Object.values(EVENTS).flatMap((row) => row.metrics.flatMap((metric) => [...metric.attributes]));
 
   expect(attributes.filter((attribute) => ["task", "session", "workspace", "job"].includes(attribute))).toEqual([]);
+});
+
+test("a test file of a component names each event of EVENTS", () => {
+  const packageRoot = join(import.meta.dir, "..", "..");
+  const directoriesThatTheTestScriptRuns = ["src", "tests/support", "tests/fixtures", "tests/agent-runner", "tests/blueprints"];
+  const testsOfTheComponents = directoriesThatTheTestScriptRuns
+    .flatMap((directory) => readdirSync(join(packageRoot, directory), { recursive: true, encoding: "utf8" }).map((file) => join(directory, file)))
+    .filter((file) => /\.test\.tsx?$/.test(file) && !file.startsWith(join("src", "logger")))
+    .map((file) => readFileSync(join(packageRoot, file), "utf8"))
+    .join("\n");
+  const isNamed = (event: string): boolean =>
+    new RegExp(`(?<![a-z.])${event.replaceAll(".", "\\.")}(?!\\.?[a-z])`).test(testsOfTheComponents);
+
+  expect(Object.keys(EVENTS).filter((event) => !isNamed(event))).toEqual([]);
 });
 
 function _tableRows(firstHeader: "Event" | "Metric"): string[][] {

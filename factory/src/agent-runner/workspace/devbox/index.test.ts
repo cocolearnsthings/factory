@@ -1,8 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { until } from "../../../../tests/support/wait.ts";
 import { absolutePath, type McpHttpServer, type Spec, type WorkspaceSpec } from "../../../config/types.ts";
-import { nullLogger } from "../../../logger/index.ts";
+import { memoryLogger, nullLogger } from "../../../logger/index.ts";
 import { LaunchException, type Workspace } from "../../types.ts";
 import { createDevboxEnvironment, workspaceOnDevbox } from "./index.ts";
+import { BRANCH_ABSENT_STATUS } from "./remote.ts";
 
 describe("setup", () => {
   test("setup and prepare fail for a workspace spec of a different type and name the type", async () => {
@@ -110,6 +115,110 @@ describe("the workspace of a key on a devbox", () => {
   );
 });
 
+describe("the log of the devbox environment", () => {
+  test("prepare records a new workspace, then the workspace of an earlier prepare, and teardown records the removal", async () => {
+    const coder = _makeFakeCoder();
+    const logger = memoryLogger();
+    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: coder.env, logger });
+    await environment.setup({ ...SPEC, workspace: NO_FREE_DEVBOX });
+
+    const workspace = await environment.prepare("FAC-1", NO_FREE_DEVBOX);
+    await environment.prepare("FAC-1", NO_FREE_DEVBOX);
+    await environment.teardown(workspace);
+
+    const ofDevbox = { workspace: workspace.key, type: "devbox" };
+    expect(logger.records).toEqual([
+      { event: "workspace.created", fields: { task: "FAC-1", ...ofDevbox, branch: "factory/FAC-1", durationMs: expect.any(Number) } },
+      { event: "workspace.reused", fields: { task: "FAC-1", ...ofDevbox } },
+      { event: "workspace.removed", fields: { ...ofDevbox, durationMs: expect.any(Number) } },
+    ]);
+  });
+
+  test("a prepare that fails records the error of the `coder` program without the API token", async () => {
+    const coder = _makeFakeCoder();
+    const logger = memoryLogger();
+    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: coder.env, logger });
+    await environment.setup({ ...SPEC, workspace: NO_FREE_DEVBOX });
+    coder.refuseEachCreate();
+
+    const error = await _rejection(environment.prepare("FAC-1", NO_FREE_DEVBOX));
+
+    expect(logger.records).toEqual([
+      { event: "workspace.create.failed", fields: { task: "FAC-1", type: "devbox", error: error.message, durationMs: expect.any(Number) } },
+    ]);
+    expect(error.message).toContain("the token <CODER_API_TOKEN> has no quota");
+    expect(error.message).not.toContain(TOKEN);
+  });
+
+  test("a free devbox that the `coder` program does not create gives one warning without the API token", async () => {
+    const coder = _makeFakeCoder();
+    const logger = memoryLogger();
+    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: coder.env, logger });
+    coder.refuseEachCreate();
+
+    await environment.setup(SPEC);
+    await until(() => logger.records.length > 0, { ms: 10_000, what: "the environment gives a warning" });
+
+    expect(logger.records).toEqual([
+      {
+        event: "workspace.devbox.warning",
+        fields: {
+          workspace: expect.stringMatching(/^factory-[0-9a-f]+-0$/),
+          message: expect.stringMatching(/the token <CODER_API_TOKEN> has no quota\. The pool has one ready devbox less\./),
+        },
+      },
+    ]);
+    expect(JSON.stringify(logger.records)).not.toContain(TOKEN);
+  });
+});
+
+const fakeCoderDirs: string[] = [];
+afterEach(() => {
+  for (const directory of fakeCoderDirs.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+/**
+ * A `coder` program that keeps the status of each devbox in a file. A devbox
+ * has the branch of a key after the remote command that makes the branch.
+ */
+function _makeFakeCoder(): { env: typeof CODER_ENV; refuseEachCreate(): void } {
+  const directory = mkdtempSync(join(tmpdir(), "factory-fake-coder-"));
+  fakeCoderDirs.push(directory);
+  const program = `#!/bin/sh
+state='${directory}'
+for last; do :; done
+case "$1" in
+  list)
+    separator=''
+    printf '['
+    for file in "$state"/devbox-*; do
+      [ -e "$file" ] || continue
+      printf '%s{"name":"%s","latest_build":{"status":"%s"}}' "$separator" "\${file##*/devbox-}" "$(cat "$file")"
+      separator=','
+    done
+    printf ']' ;;
+  create)
+    if [ -e "$state/refuse-create" ]; then echo "the token $CODER_SESSION_TOKEN has no quota" >&2; exit 1; fi
+    echo running > "$state/devbox-$last" ;;
+  start) echo running > "$state/devbox-$last" ;;
+  stop) echo stopped > "$state/devbox-$last" ;;
+  ssh)
+    case "$last" in
+      *show-ref*) [ -e "$state/branch" ] || exit ${BRANCH_ABSENT_STATUS} ;;
+      *--no-track*) touch "$state/branch" ;;
+      *update-ref*) rm -f "$state/branch" ;;
+    esac ;;
+  *) echo "the fake coder program does not have the command '$1'" >&2; exit 2 ;;
+esac
+`;
+  writeFileSync(join(directory, "coder"), program);
+  chmodSync(join(directory, "coder"), 0o755);
+  return {
+    env: { ...CODER_ENV, PATH: `${directory}:${CODER_ENV.PATH}` },
+    refuseEachCreate: () => writeFileSync(join(directory, "refuse-create"), ""),
+  };
+}
+
 const TOKEN = "not-a-real-token";
 const CODER_ENV = { PATH: process.env.PATH ?? "", CODER_URL: "https://coder.example.invalid", CODER_SESSION_TOKEN: TOKEN };
 const REPO = "/home/coder/work/demo";
@@ -124,6 +233,7 @@ const DEVBOX: WorkspaceSpec = {
   maxWorkspaces: 2,
   poolSize: 1,
 };
+const NO_FREE_DEVBOX: WorkspaceSpec = { ...DEVBOX, poolSize: 0 };
 const SPEC: Spec = {
   workspace: DEVBOX,
   harness: { type: "claude", command: ["claude"] },

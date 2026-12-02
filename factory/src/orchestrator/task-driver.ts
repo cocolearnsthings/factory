@@ -162,14 +162,16 @@ class Driver implements TaskDriver {
       this.logger.emit("tracker.read.failed", { error: messageOf(error) });
       return;
     }
-    for (const id of this.blocked.keys()) if (!this.liveTasks.has(id)) this.blocked.delete(id);
+    const waiting = new Set<TaskId>();
     const hasWorkOfAnEarlierClaim = (taskId: TaskId): boolean => this.liveTasks.has(taskId) || this.workspaceBeingRemoved.has(taskId);
     for (const task of ready) {
       if (hasWorkOfAnEarlierClaim(task.id)) continue;
       if (!task.dependsOn.every((id) => done.has(id))) {
         this.block(task.id, "dependsOn");
+        waiting.add(task.id);
       } else if (this.slotsInUse() >= this.config.slots) {
         this.block(task.id, "slots");
+        waiting.add(task.id);
       } else {
         try {
           step.set(task.id, await this.claim(task));
@@ -179,6 +181,7 @@ class Driver implements TaskDriver {
         }
       }
     }
+    for (const id of this.blocked.keys()) if (!this.liveTasks.has(id) && !waiting.has(id)) this.blocked.delete(id);
   }
 
   private block(id: TaskId, reason: BlockedReason): void {

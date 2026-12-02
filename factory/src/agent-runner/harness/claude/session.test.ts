@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { makeProject, type Project } from "../../../../tests/support/project.ts";
 import { until } from "../../../../tests/support/wait.ts";
@@ -377,6 +377,12 @@ describe("claude adapter: the workspace files of `factory.yaml`", () => {
         readFileSync(join(BUNDLED.skills[0]!, "SKILL.md"), "utf8"),
       );
       expect(_gitStatus(rig)).toBe("");
+      expect(rig.records.filter(({ event }) => event.startsWith("workspace."))).toEqual([
+        {
+          event: "workspace.files.copied",
+          fields: { task: "FAC-1", workspace: "claude-workspace-files", blueprints: 2, agents: 1, skills: 1, durationMs: expect.any(Number) },
+        },
+      ]);
       rig.project.pass();
     },
     LAUNCH_LIMIT_MS,
@@ -422,6 +428,65 @@ describe("claude adapter: the workspace files of `factory.yaml`", () => {
       expect(readFileSync(join(skill, "SKILL.md"), "utf8")).toBe("The skill of the repository.\n");
       expect(existsSync(join(rig.workspace.workingDir, ".claude", "blueprints"))).toBe(false);
       expect(rig.commands.some(({ argv }) => argv.includes("--session-id"))).toBe(false);
+      expect(rig.records).toEqual([
+        { event: "workspace.files.copy.failed", fields: { task: "FAC-1", workspace: "claude-workspace-files-tracked", error: (error as LaunchException).message } },
+      ]);
+      rig.project.pass();
+    },
+    LAUNCH_LIMIT_MS,
+  );
+});
+
+describe("claude adapter: the warnings of a session", () => {
+  const A_PROGRAM_THAT_ENDS_AT_ONCE = ["true"];
+
+  test(
+    "a close that cannot remove the private file of the tool servers gives a warning with the path of the file",
+    async () => {
+      _refuseRoot();
+      rig = await _makeRig("claude-cleanup-fails", A_PROGRAM_THAT_ENDS_AT_ONCE);
+      const session = await rig.launch({ tools: [UNREACHABLE_TOOL_SERVER] });
+      const privateFile = rig.harnessCommand().argv.at(-1) ?? "";
+      const { privateFilesRoot } = rig;
+      chmodSync(privateFilesRoot, 0o555);
+      rig.project.onClose(() => chmodSync(privateFilesRoot, 0o755));
+
+      await session.close();
+
+      expect(rig.records.filter(({ event }) => event === "harness.cleanup.failed")).toEqual([
+        {
+          event: "harness.cleanup.failed",
+          fields: { task: "FAC-1", session: session.sessionId, error: expect.stringContaining(`The file '${privateFile}' stays.`) },
+        },
+      ]);
+      expect(existsSync(dirname(privateFile))).toBe(true);
+      expect(JSON.stringify(rig.records)).not.toContain(TOKEN);
+      rig.project.pass();
+    },
+    LAUNCH_LIMIT_MS,
+  );
+
+  test(
+    "an error output of the harness that the adapter cannot read gives a warning with the task and the session",
+    async () => {
+      rig = await _makeRig("claude-stderr-lost", A_PROGRAM_THAT_ENDS_AT_ONCE);
+      const logger = memoryLogger();
+      const brokenLog = new ReadableStream<Uint8Array>({ start: (controller) => controller.error(new Error("the pipe of the error output broke")) });
+
+      const session = await claudeAdapter.launch({
+        spec: rig.spec,
+        workspace: rig.workspace,
+        instructions: "You do the task of the prompt.",
+        workspaceFiles: { blueprints: [], agents: [], skills: [] },
+        task: "FAC-1",
+        logger,
+        exec: async (command) => ({ ...startLocalProcess(command), log: brokenLog }),
+      });
+      await session.close();
+
+      expect(logger.records.filter(({ event }) => event === "harness.stderr.lost")).toEqual([
+        { event: "harness.stderr.lost", fields: { task: "FAC-1", session: session.sessionId, harness: "claude", error: "the pipe of the error output broke" } },
+      ]);
       rig.project.pass();
     },
     LAUNCH_LIMIT_MS,
@@ -510,6 +575,10 @@ async function _makeRig(name: string, harnessCommand: string[] = CLAUDE): Promis
       return session;
     },
   };
+}
+
+function _refuseRoot(): void {
+  if (process.getuid?.() === 0) throw new Error("this test changes the permission of a directory. Run it as a user that is not root.");
 }
 
 async function _collect(stream: AsyncIterable<AgentEvent[]>, into: AgentEvent[] = []): Promise<AgentEvent[]> {

@@ -394,6 +394,28 @@ describe("factory run", () => {
   );
 
   test(
+    "a stop that cannot store its event ends with the status 1, and the log has the part that failed and its error",
+    async () => {
+      if (process.getuid?.() === 0) throw new Error("this test changes the permission of a file. Run it as a user that is not root.");
+      const project = await _makeProject("run-stop-fails", "FAC-1");
+      const factory = await startFactoryProcess(project);
+      const eventsFile = join(project.stateDir, "events.jsonl");
+      await until(() => existsSync(eventsFile), { ms: SCREEN_LIMIT_MS, what: "the factory process stores the event of its start" });
+      chmodSync(eventsFile, 0o400);
+      project.onClose(() => chmodSync(eventsFile, 0o600));
+
+      expect(await factory.stop()).toBe(1);
+
+      const log = readFileSync(join(project.stateDir, "factory.log"), "utf8").split("\n");
+      const failure = log.find((line) => line.includes(" error factory.stop.failed "));
+      expect(failure).toMatch(/ error="the stop failed\. the polling loop and its sessions: .*events\.jsonl/);
+      expect(log.filter((line) => line.includes(" factory.stopped "))).toEqual([]);
+      project.pass();
+    },
+    TEST_LIMIT_MS,
+  );
+
+  test(
     "the logger `stderr` in a terminal fails before the UI takes the screen, and the error names the two ways out",
     async () => {
       const project = await _makeProject("run-log-stderr-terminal", "FAC-1", { type: "stderr" });

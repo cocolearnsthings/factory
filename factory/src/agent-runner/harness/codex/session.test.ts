@@ -7,7 +7,7 @@ import { until } from "../../../../tests/support/wait.ts";
 import type { Spec, McpHttpServer } from "../../../config/types.ts";
 import { type EmittedRecord, memoryLogger } from "../../../logger/index.ts";
 import type { Logger } from "../../../logger/types.ts";
-import { type AgentEvent, type AgentSession, type Command, LaunchException, LEAD_AGENT, type Workspace } from "../../types.ts";
+import { type AgentEvent, type AgentSession, type Command, type Connection, LaunchException, LEAD_AGENT, type Workspace } from "../../types.ts";
 import { startLocalProcess } from "../../workspace/local-process.ts";
 import { codexAdapter } from "./index.ts";
 import { threadStart } from "./protocol.ts";
@@ -282,6 +282,29 @@ describe("codex session: launch", () => {
   );
 });
 
+describe("codex session: the warnings of a session", () => {
+  test("a request that Factory does not serve, and an error output that the adapter cannot read, each give one warning with the task", async () => {
+    const logger = memoryLogger();
+    const program = _makeProgramThatWrote([
+      '{"id":"request-1","method":"account/chooseColour","params":{}}',
+      '{"id":1,"result":{}}',
+      '{"id":2,"result":{"thread":{"id":"thr_1"},"model":"gpt-6-luna"}}',
+    ]);
+
+    const session = await CodexSession.open(program, threadStart("/workspace", { model: MODEL, promptFile: "/prompt.md", tools: [] }, ""), 5_000, {
+      task: "FAC-1",
+      logger,
+    });
+    await session.close();
+
+    expect(session.sessionId).toBe("thr_1");
+    expect(logger.records.filter(({ event }) => event !== "harness.exited")).toEqual([
+      { event: "harness.stderr.lost", fields: { task: "FAC-1", session: null, harness: "codex", error: "the pipe of the error output broke" } },
+      { event: "harness.request.unserved", fields: { task: "FAC-1", method: "account/chooseColour" } },
+    ]);
+  });
+});
+
 interface Rig {
   project: Project;
   workspace: Workspace;
@@ -343,6 +366,17 @@ async function _makeRig(name: string, harnessCommand: string[] = CODEX_COMMAND):
       project.onClose(() => session.close());
       return session;
     },
+  };
+}
+
+function _makeProgramThatWrote(linesOfStandardOutput: string[]): Connection {
+  const end = Promise.withResolvers<{ exitCode: number | null; signal: string | null }>();
+  return {
+    writable: new WritableStream<Uint8Array>(),
+    readable: new Blob([`${linesOfStandardOutput.join("\n")}\n`]).stream(),
+    log: new ReadableStream<Uint8Array>({ start: (controller) => controller.error(new Error("the pipe of the error output broke")) }),
+    ended: () => end.promise,
+    terminate: async () => end.resolve({ exitCode: 0, signal: null }),
   };
 }
 
