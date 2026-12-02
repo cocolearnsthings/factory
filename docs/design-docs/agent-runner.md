@@ -128,7 +128,8 @@ export class LaunchException extends Error {
   }
 }
 
-export type Launcher = (spec: Spec, workspace: Workspace) => Promise<AgentSession>;
+/** `task` is the task id, or the name of a scheduled job. It names the session in the log. */
+export type Launcher = (spec: Spec, workspace: Workspace, task: string) => Promise<AgentSession>;
 
 export interface HarnessAdapter {
   launch(start: HarnessStart): Promise<AgentSession>;
@@ -139,6 +140,8 @@ export interface HarnessStart {
   instructions: string;
   workspaceFiles: WorkspaceFiles;
   exec: (command: Command) => Promise<Connection>;
+  task: string;
+  logger: Logger;
 }
 
 export interface TrackerToolAccess {
@@ -158,7 +161,7 @@ export type RequestedStatus = 'needsInput' | 'done';
 
 | Function | File |
 | --- | --- |
-| `createLauncher(environment: WorkspaceEnvironment, adapters: Record<HarnessType, HarnessAdapter>, workspaceFiles: WorkspaceFiles): Launcher` | `factory/src/agent-runner/launcher.ts` |
+| `createLauncher(environment: WorkspaceEnvironment, adapters: Record<HarnessType, HarnessAdapter>, workspaceFiles: WorkspaceFiles, logger: Logger): Launcher` | `factory/src/agent-runner/launcher.ts` |
 | `createWorktreeEnvironment(options: { env: Readonly<Record<string, string>>; logger: Logger }): WorkspaceEnvironment` | `factory/src/agent-runner/workspace/worktree.ts` |
 | `createDevboxEnvironment(options: { project: string; env: Readonly<Record<string, string>>; coderEnv: CoderEnv; logger: Logger }): WorkspaceEnvironment` | `factory/src/agent-runner/workspace/devbox/index.ts` |
 | `claudeAdapter: HarnessAdapter` | `factory/src/agent-runner/harness/claude/index.ts` |
@@ -188,7 +191,7 @@ sequenceDiagram
     E-->>D: Workspace
     D->>E: exec(workspace, health command)
     D->>E: exec(workspace, setup command), when the project has one
-    D->>L: launch(spec, workspace)
+    D->>L: launch(spec, workspace, task)
     L->>A: launch({ spec, workspace, instructions, workspaceFiles, exec })
     A->>E: exec(workspace, copy of the workspace files), for the claude harness
     A->>E: exec(workspace, harness command)
@@ -607,9 +610,9 @@ stops the process and the stream then has no `result` line.
 The task driver stores each `LifecycleEvent`. It stores no `StepEvent`.
 [storage.md](storage.md) has the stored fields.
 
-Each adapter writes each line of the error output of its program to the
-stderr of the factory process, as `claude: session <id>: <line>` or
-`codex: session <id>: <line>`. An end of the program before the end of the
+Each adapter emits `harness.stderr` for each line of the error output of its
+program, and `harness.exited` when the program ends. [logger.md](logger.md)
+has the fields. An end of the program before the end of the
 prompt gives `agentErrored` with the exit status or the signal, and the last
 1000 characters of the error output.
 

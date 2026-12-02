@@ -229,7 +229,7 @@ describe("the fake agent runtime", () => {
     const fixture = _makeFixture(() => "failPrepare");
     const other = await _makeFixture(() => "finish").runtime.environment.prepare("FAC-1", WORKSPACE_SPEC);
 
-    await expect(fixture.runtime.launch(SPEC, other)).rejects.toThrow(
+    await expect(fixture.runtime.launch(SPEC, other, "FAC-1")).rejects.toThrow(
       "fake agent runtime: the plan 'failPrepare' of the key 'FAC-1' acts in `prepare` of the fixture environment",
     );
   });
@@ -252,7 +252,7 @@ async function _launch(fixture: FakeAgentRuntime, key: string): Promise<AgentSes
   const workspace = await fixture.runtime.environment.prepare(key, WORKSPACE_SPEC);
   await _healthOf(fixture, workspace);
   fixture.runtime.trackerTools.open({ task: key });
-  return fixture.runtime.launch(SPEC, workspace);
+  return fixture.runtime.launch(SPEC, workspace, key);
 }
 
 async function _healthOf(fixture: FakeAgentRuntime, workspace: Workspace): Promise<{ exitCode: number | null; log: string }> {

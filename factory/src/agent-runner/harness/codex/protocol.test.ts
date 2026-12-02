@@ -214,7 +214,7 @@ function _startAppServer(project: Project, home = "codex-home"): JsonRpcConnecti
   const program = startLocalProcess({ argv: CODEX_COMMAND, cwd: project.projectDir, entireEnv: _emptyCodexHome(project, home), timeoutMs: 4 * ANSWER_LIMIT_MS, loopbackPortsOfFactoryMachine: [] });
   project.onClose(() => program.terminate(2_000));
   drainSoThatAFullPipeDoesNotStopTheProgram(program.log);
-  return new JsonRpcConnection(program);
+  return new JsonRpcConnection(program, () => {});
 }
 
 function _emptyCodexHome(project: Project, home = "codex-home"): Record<string, string> {

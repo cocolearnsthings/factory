@@ -399,16 +399,15 @@ describe("a failure", () => {
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-3") === "running", "the task FAC-3 is running");
 
     expect(rig.liveStatusOf("FAC-1")).toBe("awaitingRetry");
+    const error = "fake agent runtime: cannot launch the harness in the workspace 'FAC-1'";
     expect(rig.warnings()).toEqual([
-      {
-        event: "task.launch.failed",
-        fields: { task: "FAC-1", reason: "failed", error: "fake agent runtime: cannot launch the harness in the workspace 'FAC-1'", retries: 0 },
-      },
+      { event: "session.start.failed", fields: { task: "FAC-1", harness: rig.config.harness.type, reason: "failed", error } },
+      { event: "task.launch.failed", fields: { task: "FAC-1", reason: "failed", error, retries: 0 } },
     ]);
     rig.project.pass();
   });
 
-  test("the log gets one record for the claim, the launch that failed, the retry, and the end of the task", async () => {
+  test("the log gets one record for the claim, the launch that failed, the retry, each step of the session, and the end of the task", async () => {
     const rig = await _makeRig({
       name: "driver-log-records",
       tasks: ["FAC-1"],
@@ -428,6 +427,32 @@ describe("a failure", () => {
       },
       { event: "task.retry.started", fields: { task: "FAC-1", retries: 1 } },
       { event: "task.closed", fields: { task: "FAC-1", status: "done", reason: "sessionFinished" } },
+    ]);
+    const harness = rig.config.harness.type;
+    const { model } = rig.config.agent;
+    const session = (await rig.taskInfo("FAC-1")).session?.sessionId ?? "no session";
+    const ofSession = { task: "FAC-1", session };
+    expect(rig.logger.records.filter(({ event }) => event.startsWith("session.") || event.startsWith("agent."))).toEqual([
+      { event: "session.start.failed", fields: { task: "FAC-1", harness, reason: "failed", error } },
+      { event: "session.started", fields: { ...ofSession, workspace: "FAC-1", harness, model, durationMs: expect.any(Number) } },
+      {
+        event: "session.turn.completed",
+        fields: { ...ofSession, harness, model, stopReason: "completed", tokensIn: 10, tokensOut: 5, costUsd: null, durationMs: expect.any(Number) },
+      },
+      {
+        event: "session.ended",
+        fields: {
+          ...ofSession,
+          harness,
+          outcome: "finished",
+          error: null,
+          turns: 1,
+          tokensIn: 10,
+          tokensOut: 5,
+          costUsd: null,
+          durationMs: expect.any(Number),
+        },
+      },
     ]);
     rig.project.pass();
   });
@@ -715,6 +740,35 @@ describe("the stored events", () => {
       { type: "agentFinished", agent: LEAD_AGENT },
     ]);
     expect(new Set([...factory, ...session].map((event) => event.eventId)).size).toBe(factory.length + session.length);
+    rig.project.pass();
+  });
+
+  test("the log gets the start and the end of a subagent, and the totals of the turns at the end of the session", async () => {
+    const events: AgentEvent[][] = [
+      [{ type: "turnStarted" }, { type: "agentStarted", agent: "reviewer", model: "sonnet" }],
+      [{ type: "agentErrored", agent: "reviewer", error: "The reviewer stopped." }],
+      [{ type: "agentStarted", agent: "reviewer", model: "sonnet" }, { type: "agentFinished", agent: "reviewer", result: null }],
+      [{ type: "turnCompleted", stopReason: "completed", tokensIn: 10, tokensOut: 5, costUsd: 0.01 }],
+      [{ type: "turnStarted" }, { type: "turnCompleted", stopReason: "maxTurns", tokensIn: 7, tokensOut: 3, costUsd: null }],
+    ];
+    const rig = await _makeRig({ name: "driver-log-agents", tasks: ["FAC-1"], script: { events: () => events } });
+
+    await _beatUntil(rig, async () => (await rig.statusOf("FAC-1")) === "done", "the task FAC-1 is done");
+
+    const ofSession = { task: "FAC-1", session: (await rig.sessionEvents("FAC-1"))[0]?.sessionId ?? "no session" };
+    expect(rig.logger.records.filter(({ event }) => event.startsWith("agent."))).toEqual([
+      { event: "agent.started", fields: { ...ofSession, agent: "reviewer" } },
+      { event: "agent.errored", fields: { ...ofSession, agent: "reviewer", error: "The reviewer stopped." } },
+      { event: "agent.started", fields: { ...ofSession, agent: "reviewer" } },
+      { event: "agent.finished", fields: { ...ofSession, agent: "reviewer" } },
+    ]);
+    expect(rig.logger.records.find(({ event }) => event === "session.ended")?.fields).toMatchObject({
+      outcome: "finished",
+      turns: 2,
+      tokensIn: 17,
+      tokensOut: 8,
+      costUsd: 0.01,
+    });
     rig.project.pass();
   });
 

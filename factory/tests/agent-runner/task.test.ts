@@ -24,7 +24,7 @@ describe("a session with the prompt file `implementer` on the task fixture FAC-1
 
   afterAll(async () => {
     const rig = (await session?.catch(() => null))?.rig;
-    if (passed === 4) rig?.project.pass();
+    if (passed === 5) rig?.project.pass();
     await rig?.project.close();
   });
 
@@ -54,6 +54,20 @@ describe("a session with the prompt file `implementer` on the task fixture FAC-1
       expect(batches.at(-1)?.at(-1)).toEqual({ type: "agentFinished", agent: LEAD_AGENT, result: expect.stringMatching(/\S/) });
       expect(events.filter((event) => event.type === "agentErrored")).toEqual([]);
       expect(events.filter((event) => event.type === "agentFinished")).toHaveLength(1);
+      passed += 1;
+    },
+    SESSION_LIMIT_MS,
+  );
+
+  test(
+    "the log gets `workspace.created` for the worktree and one `harness.exited` for the harness program of the session",
+    async () => {
+      const { rig, run } = await executedTask();
+
+      expect(rig.records.filter(({ event }) => event === "workspace.created").map(({ fields }) => fields.task)).toEqual(["FAC-1"]);
+      const exits = rig.records.filter(({ event }) => event === "harness.exited");
+      expect(exits).toHaveLength(1);
+      expect(exits[0]?.fields).toMatchObject({ task: "FAC-1", session: run.session.sessionId, harness: "claude" });
       passed += 1;
     },
     SESSION_LIMIT_MS,

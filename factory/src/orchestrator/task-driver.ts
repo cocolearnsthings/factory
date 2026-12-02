@@ -343,13 +343,26 @@ class Driver implements TaskDriver {
   }
 
   private async startSession(key: TaskId | ScheduleEntryName, workspace: Workspace, spec: Spec, prompt: Prompt, shutdown: AbortSignal): Promise<void> {
-    const session = await this.runtime.launch(spec, workspace);
+    const { model } = spec.agent;
+    const harness = spec.harness.type;
+    const startMs = performance.now();
+    const session = await this.runtime.launch(spec, workspace, key).catch((error: unknown) => {
+      const reason = error instanceof LaunchException ? error.reason : "failed";
+      this.logger.emit("session.start.failed", { task: key, harness, reason, error: messageOf(error) });
+      throw error;
+    });
     if (shutdown.aborted) {
       await session.close();
       throw stoppedDuringLaunch(workspace);
     }
-    const { model } = spec.agent;
-    const harness = spec.harness.type;
+    this.logger.emit("session.started", {
+      task: key,
+      session: session.sessionId,
+      workspace: workspace.key,
+      harness,
+      model,
+      durationMs: Math.round(performance.now() - startMs),
+    });
     const facts: SessionFacts = {
       factoryId: this.config.project,
       taskIdOrScheduleEntryName: key,
@@ -373,6 +386,10 @@ class Driver implements TaskDriver {
 
   private async readStream(key: string, facts: SessionFacts, info: SessionInfo, stream: AsyncIterable<AgentEvent[]>): Promise<SessionEnd> {
     const modelOfAgent = new Map<string, string>();
+    const log = { task: key, session: facts.sessionId };
+    const startMs = performance.now();
+    let turnStartMs = startMs;
+    const total = { turns: 0, tokensIn: 0, tokensOut: 0, costUsd: null as number | null };
     let end: SessionEnd = {
       error: `the stream of the session ${facts.sessionId} ended with no 'agentFinished' and no 'agentErrored' of the agent '${LEAD_AGENT}'`,
     };
@@ -386,6 +403,35 @@ class Driver implements TaskDriver {
             case "toolCallFinished":
             case "planUpdated":
               continue;
+          }
+          switch (event.type) {
+            case "turnStarted":
+              turnStartMs = performance.now();
+              break;
+            case "turnCompleted": {
+              const { stopReason, tokensIn, tokensOut, costUsd } = event;
+              total.turns += 1;
+              total.tokensIn += tokensIn;
+              total.tokensOut += tokensOut;
+              if (costUsd !== null) total.costUsd = (total.costUsd ?? 0) + costUsd;
+              const durationMs = Math.round(performance.now() - turnStartMs);
+              this.logger.emit("session.turn.completed", {
+                ...log,
+                harness: facts.harness,
+                model: info.model,
+                stopReason,
+                tokensIn,
+                tokensOut,
+                costUsd,
+                durationMs,
+              });
+              break;
+            }
+          }
+          if ("agent" in event && event.agent !== LEAD_AGENT) {
+            if (event.type === "agentStarted") this.logger.emit("agent.started", { ...log, agent: event.agent });
+            if (event.type === "agentFinished") this.logger.emit("agent.finished", { ...log, agent: event.agent });
+            if (event.type === "agentErrored") this.logger.emit("agent.errored", { ...log, agent: event.agent, error: event.error });
           }
           info = withEvent(info, event);
           this.sessionInfos.set(key, info);
@@ -401,6 +447,14 @@ class Driver implements TaskDriver {
     } catch (error) {
       end = { error: `cannot read or store the events of the session ${facts.sessionId}: ${messageOf(error)}` };
     }
+    this.logger.emit("session.ended", {
+      ...log,
+      harness: facts.harness,
+      outcome: end.error === null ? "finished" : "errored",
+      error: end.error,
+      ...total,
+      durationMs: Math.round(performance.now() - startMs),
+    });
     return end;
   }
 

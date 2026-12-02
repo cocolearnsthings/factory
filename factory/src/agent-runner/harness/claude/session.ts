@@ -1,3 +1,4 @@
+import type { Logger } from "../../../logger/types.ts";
 import { type AgentEvent, type AgentSession, type Connection, LEAD_AGENT, type Prompt } from "../../types.ts";
 import { lines } from "../lines.ts";
 import { StreamConverter } from "./stream.ts";
@@ -14,8 +15,13 @@ export class ClaudeSession implements AgentSession {
     readonly sessionId: string,
     private readonly program: Connection,
     private readonly removePrivateFile: () => Promise<void>,
+    private readonly log: { task: string; logger: Logger },
   ) {
     this.stdin = program.writable.getWriter();
+    void program.ended().then(({ exitCode, signal }) => {
+      const exit = signal !== null ? "signal" : exitCode === 0 ? "ok" : "error";
+      log.logger.emit("harness.exited", { ...this.facts(), exitCode, signal, exit });
+    });
     this.logRead = this.passLog();
   }
 
@@ -88,13 +94,16 @@ export class ClaudeSession implements AgentSession {
     const tailChars = 1_000;
     try {
       for await (const line of lines(this.program.log)) {
-        console.error(`claude: session ${this.sessionId}: ${line}`);
+        this.log.logger.emit("harness.stderr", { ...this.facts(), line });
         this.logTail = `${this.logTail}${line}\n`.slice(-tailChars);
       }
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      console.error(`claude: session ${this.sessionId}: cannot read the error output of the harness program: ${reason}. Its later errors are lost.`);
+      this.log.logger.emit("harness.stderr.lost", { ...this.facts(), error: error instanceof Error ? error.message : String(error) });
     }
+  }
+
+  private facts(): { task: string; session: string; harness: "claude" } {
+    return { task: this.log.task, session: this.sessionId, harness: "claude" };
   }
 }
 

@@ -75,7 +75,7 @@ The id of a decision names its row in a question or in an answer.
 | `runner-2` | A workspace is a `worktree` or a `devbox`. | [agent-runner.md](agent-runner.md) | human lead |
 | `runner-3` | `WorkspaceEnvironment` has `setup`, `prepare`, `exec`, and `teardown`, and manages the devbox pool. | [agent-runner.md](agent-runner.md) | human lead |
 | `runner-4` | A harness is a program that runs from a `Command` and talks over a `Connection`. | [agent-runner.md](agent-runner.md) | human lead |
-| `runner-5` | `Launcher(spec, workspace)` gives an `AgentSession` with `start`, `cancel`, and `close`. | [agent-runner.md](agent-runner.md) | human lead |
+| `runner-5` | `Launcher(spec, workspace, task)` gives an `AgentSession` with `start`, `cancel`, and `close`. | [agent-runner.md](agent-runner.md) | human lead |
 | `runner-6` | The harness kinds are `claude` and `codex`. The factory has no harness for the Agent Client Protocol. | [agent-runner.md](agent-runner.md) | planner, not confirmed |
 | `runner-7` | An agent spec is `{ model, promptFile, tools }`. One project has one agent spec. A tool server of `tools` is an `McpHttpServer`. | [agent-runner.md](agent-runner.md) | planner, not confirmed |
 | `runner-8` | The field names of `AgentEvent` and of `PlanEntry`, and the five values of `StopReason`: `completed`, `interrupted`, `failed`, `budgetExhausted`, and `maxTurns`. `LaunchException` has one of three reasons. `HarnessAdapter` is what one harness kind implements. `Prompt` is `{ text }`. The lead agent has the name `lead`. | [agent-runner.md](agent-runner.md) | planner, not confirmed |

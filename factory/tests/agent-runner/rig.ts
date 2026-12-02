@@ -16,7 +16,7 @@ import type {
 import { createWorktreeEnvironment } from "../../src/agent-runner/workspace/worktree.ts";
 import { startTrackerToolServer } from "../../src/agent-tools/index.ts";
 import type { Spec } from "../../src/config/types.ts";
-import { nullLogger } from "../../src/logger/index.ts";
+import { type EmittedRecord, memoryLogger, nullLogger } from "../../src/logger/index.ts";
 import { createFileTracker } from "../../src/tracker/obsidian/index.ts";
 import type { Task, TrackerClient } from "../../src/tracker/types.ts";
 import { FIXTURES_DIR, makeProject, type Project } from "../support/project.ts";
@@ -31,6 +31,7 @@ export interface Rig {
   trackerTools: TrackerToolAccess;
   environment: WorkspaceEnvironment;
   launch: Launcher;
+  records: readonly EmittedRecord[];
   spec(taskId: string, prompt: PromptName): Spec;
   startTask(taskId: string, prompt: PromptName): Promise<TaskRun>;
 }
@@ -53,11 +54,12 @@ export async function makeRig(options: { name: string; tasks: readonly string[] 
     }
   }
   const project = await makeProject(options);
+  const logger = memoryLogger();
   const tracker = createFileTracker({ dir: project.trackerDir, idPrefix: "FAC" }, nullLogger);
   const trackerTools = await startTrackerToolServer(tracker, nullLogger);
   project.onClose(() => trackerTools.stop());
-  const environment = createWorktreeEnvironment({ env: project.env, logger: nullLogger });
-  const launch = createLauncher(environment, { claude: claudeAdapter, codex: codexAdapter }, { blueprints: [], agents: [], skills: [] });
+  const environment = createWorktreeEnvironment({ env: project.env, logger });
+  const launch = createLauncher(environment, { claude: claudeAdapter, codex: codexAdapter }, { blueprints: [], agents: [], skills: [] }, logger);
 
   const withoutUserSettingsOfTheMachine = ["--setting-sources", "project"];
   const spec = (taskId: string, prompt: PromptName): Spec => ({
@@ -77,12 +79,13 @@ export async function makeRig(options: { name: string; tasks: readonly string[] 
     environment,
     launch,
     spec,
+    records: logger.records,
     async startTask(taskId, prompt) {
       const task = await tracker.updateTask(taskId, "inProgress", undefined, { ownerName: project.name });
       const taskSpec = spec(taskId, prompt);
       await environment.setup(taskSpec);
       const workspace = await environment.prepare(taskId, taskSpec.workspace);
-      const session = await launch(taskSpec, workspace);
+      const session = await launch(taskSpec, workspace, taskId);
       project.onClose(() => session.close());
       return { task, spec: taskSpec, workspace, session, prompt: { text: `Task ${task.id}\n\n${task.desc}` } };
     },

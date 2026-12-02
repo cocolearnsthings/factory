@@ -68,7 +68,7 @@ sequenceDiagram
     M->>C: loadConfig(projectDir)
     C-->>M: Config with one agent spec and the workspace files
     M->>E: setup({ workspace, harness, agent })
-    M->>M: createLauncher(environment, adapters, config.workspaceFiles)
+    M->>M: createLauncher(environment, adapters, config.workspaceFiles, logger)
     M->>S: startTrackerToolServer(tracker, logger)
     M->>O: start
     loop each pollIntervalMs
@@ -93,7 +93,7 @@ sequenceDiagram
     E-->>D: Workspace on the branch factory/<key>, from the base branch of origin
     D->>E: exec, the health command, then workspace.setupCommand
     D->>D: spec = { workspace, harness, agent: config.agent + tracker tools }
-    D->>L: launch(spec, workspace)
+    D->>L: launch(spec, workspace, task)
     L->>L: read agent.promptFile
     L->>A: launch({ spec, workspace, instructions, workspaceFiles, exec })
     A->>A: make one tar archive of the workspace files
@@ -314,6 +314,8 @@ export interface HarnessStart {
   instructions: string;
   workspaceFiles: WorkspaceFiles;
   exec: (command: Command) => Promise<Connection>;
+  task: string;
+  logger: Logger;
 }
 
 // factory/src/agent-runner/launcher.ts
@@ -321,6 +323,7 @@ export function createLauncher(
   environment: WorkspaceEnvironment,
   adapters: Record<HarnessType, HarnessAdapter>,
   workspaceFiles: WorkspaceFiles,
+  logger: Logger,
 ): Launcher;
 ```
 

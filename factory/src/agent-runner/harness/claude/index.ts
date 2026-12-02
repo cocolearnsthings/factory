@@ -5,11 +5,12 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import type { Spec, McpHttpServer, WorkspaceFiles } from "../../../config/types.ts";
-import { type Command, type Connection, type HarnessAdapter, LaunchException, LEAD_AGENT } from "../../types.ts";
+import type { Logger } from "../../../logger/types.ts";
+import { type Command, type Connection, type HarnessAdapter, LaunchException, LEAD_AGENT, type Workspace } from "../../types.ts";
 import { ClaudeSession } from "./session.ts";
 
 export const claudeAdapter: HarnessAdapter = {
-  async launch({ spec, workspace, instructions, workspaceFiles, exec }) {
+  async launch({ spec, workspace, instructions, workspaceFiles, exec, task, logger }) {
     const base = workspace.startHarnessCommand(spec);
     if (base.argv.length === 0) {
       throw new LaunchException(
@@ -19,11 +20,13 @@ export const claudeAdapter: HarnessAdapter = {
     }
     const sessionId = randomUUID();
     const argv = [...base.argv, ...sessionArguments(spec, instructions, sessionId)];
-    await copyWorkspaceFiles(workspaceFiles, base, exec);
-    const toolServers = await writeToolServersToPrivateFile(spec.agent.tools, base, exec);
+    await copyWorkspaceFilesAndLog(workspaceFiles, base, exec, { task, workspace, logger });
+    const toolServers = await writeToolServersToPrivateFile(spec.agent.tools, base, exec, (error) =>
+      logger.emit("harness.cleanup.failed", { task, session: sessionId, error }),
+    );
     try {
       const program = await exec({ ...base, argv: [...argv, ...toolServers.argumentsThatMustBeLast] });
-      return new ClaudeSession(sessionId, program, toolServers.remove);
+      return new ClaudeSession(sessionId, program, toolServers.remove, { task, logger });
     } catch (error) {
       await toolServers.remove();
       throw error;
@@ -63,13 +66,31 @@ function sessionArguments(spec: Spec, instructions: string, sessionId: string): 
   ];
 }
 
+async function copyWorkspaceFilesAndLog(
+  files: WorkspaceFiles,
+  base: Command,
+  exec: (command: Command) => Promise<Connection>,
+  log: { task: string; workspace: Workspace; logger: Logger },
+): Promise<void> {
+  const counts = { blueprints: files.blueprints.length, agents: files.agents.length, skills: files.skills.length };
+  if (counts.blueprints + counts.agents + counts.skills === 0) return;
+  const facts = { task: log.task, workspace: log.workspace.key };
+  const startMs = performance.now();
+  try {
+    await copyWorkspaceFiles(files, base, exec);
+  } catch (error) {
+    log.logger.emit("workspace.files.copy.failed", { ...facts, error: error instanceof Error ? error.message : String(error) });
+    throw error;
+  }
+  log.logger.emit("workspace.files.copied", { ...facts, ...counts, durationMs: Math.round(performance.now() - startMs) });
+}
+
 async function copyWorkspaceFiles(files: WorkspaceFiles, base: Command, exec: (command: Command) => Promise<Connection>): Promise<void> {
   const copies = [
     ...files.blueprints.map((source) => ({ source, directory: "blueprints/factory", ignoredAt: "blueprints/factory" })),
     ...files.agents.map((source) => ({ source, directory: "agents/factory", ignoredAt: "agents/factory" })),
     ...files.skills.map((source) => ({ source, directory: "skills", ignoredAt: `skills/${basename(source)}` })),
   ];
-  if (copies.length === 0) return;
   const purpose = "copy the workspace files of `factory.yaml` into the workspace";
 
   const staging = await mkdtemp(join(tmpdir(), "factory-workspace-files-"));
@@ -103,6 +124,7 @@ async function writeToolServersToPrivateFile(
   tools: readonly McpHttpServer[],
   base: Command,
   exec: (command: Command) => Promise<Connection>,
+  onRemoveFailure: (error: string) => void,
 ): Promise<{ argumentsThatMustBeLast: string[]; remove: () => Promise<void> }> {
   if (tools.length === 0) return { argumentsThatMustBeLast: [], remove: async () => {} };
   const names = tools.map((server) => server.name);
@@ -137,8 +159,8 @@ async function writeToolServersToPrivateFile(
         await run(["rm", "-rf", "--", directory], "", `remove the private directory '${directory}' of the session`);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        console.error(
-          `claude: ${reason}. The file '${directory}/mcp.json' stays. It can hold the token of a tool server of a session that ended. Remove the directory by hand.`,
+        onRemoveFailure(
+          `${reason}. The file '${directory}/mcp.json' stays. It can hold the token of a tool server of a session that ended. Remove the directory by hand.`,
         );
       }
     },

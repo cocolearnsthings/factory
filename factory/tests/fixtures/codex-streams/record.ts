@@ -10,6 +10,7 @@ import { CODEX_COMMAND, requireCodex } from "../../../src/agent-runner/harness/c
 import type { AgentEvent, Workspace } from "../../../src/agent-runner/types.ts";
 import { startLocalProcess } from "../../../src/agent-runner/workspace/local-process.ts";
 import type { Spec, McpHttpServer } from "../../../src/config/types.ts";
+import { nullLogger } from "../../../src/logger/index.ts";
 import { makeProject } from "../../support/project.ts";
 
 interface RecordOptions {
@@ -56,6 +57,8 @@ try {
     workspace,
     instructions: options.instructions ?? "You do the task of the prompt in the working directory.",
     workspaceFiles: { blueprints: [], agents: [], skills: [] },
+    task: name,
+    logger: nullLogger,
     exec: async (command) => {
       const program = startLocalProcess(command);
       const [forAdapter, forRecording] = program.readable.tee();

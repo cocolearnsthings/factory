@@ -112,7 +112,7 @@ The key has no `path`, no `level`, and no `headers`. No stated need uses one.
 | `workspace.create.failed` | error | `task`, `type`, `error`, `durationMs` | Workspace environment, in `prepare` |
 | `workspace.command.finished` | info | `task`, `workspace`, `name` (`health` or `setup`), `exitCode`, `durationMs` | Task driver |
 | `workspace.command.failed` | error | `task`, `workspace`, `name`, `exitCode`, `signal`, `outputTail`, `durationMs` | Task driver |
-| `workspace.files.copied` | info | `task`, `workspace`, `blueprints`, `agents`, `skills`, `durationMs` | Claude adapter |
+| `workspace.files.copied` | info | `task`, `workspace`, `blueprints`, `agents`, `skills`, `durationMs` | Claude adapter, when `workspaceFiles` has an entry |
 | `workspace.files.copy.failed` | error | `task`, `workspace`, `error` | Claude adapter |
 | `workspace.removed` | info | `workspace`, `type`, `durationMs` | Workspace environment, in `teardown` |
 | `workspace.remove.failed` | warn | `task`, `workspace`, `error` | Task driver |
@@ -120,7 +120,9 @@ The key has no `path`, no `level`, and no `headers`. No stated need uses one.
 
 ### Events of the agent harness
 
-`task` is the task id, or the name of a scheduled job.
+`task` is the task id, or the name of a scheduled job. An `agent.` event is
+for a subagent. The start and the end of the lead agent are `session.started`
+and `session.ended`.
 
 | Event | Level | Fields | Emitted by |
 | --- | --- | --- | --- |

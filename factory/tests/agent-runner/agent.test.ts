@@ -122,7 +122,7 @@ describe("a launch that cannot start", () => {
     await rig.environment.setup(spec);
     const workspace = await rig.environment.prepare("FAC-1", spec.workspace);
 
-    const launch = rig.launch({ ...spec, agent: { ...spec.agent, promptFile } }, workspace);
+    const launch = rig.launch({ ...spec, agent: { ...spec.agent, promptFile } }, workspace, "FAC-1");
 
     await expect(launch).rejects.toBeInstanceOf(LaunchException);
     await expect(launch).rejects.toMatchObject({
@@ -138,7 +138,7 @@ describe("a launch that cannot start", () => {
     await rig.environment.setup(spec);
     const workspace = await rig.environment.prepare("FAC-1", spec.workspace);
 
-    const launch = rig.launch({ ...spec, harness: { type: "claude", command: ["no-such-program-agent-runner"] } }, workspace);
+    const launch = rig.launch({ ...spec, harness: { type: "claude", command: ["no-such-program-agent-runner"] } }, workspace, "FAC-1");
 
     await expect(launch).rejects.toBeInstanceOf(LaunchException);
     await expect(launch).rejects.toMatchObject({ reason: "harnessMissing", message: expect.stringContaining("no-such-program-agent-runner") });

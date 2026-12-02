@@ -1,7 +1,8 @@
 /**
  * The fields of each event that a component emits. The component of an event
  * is the first part of its name. `task` of a `workspace.` event and of a
- * `session.` event is the task id, or the name of a scheduled job.
+ * `session.` event is the task id, or the name of a scheduled job. An `agent.`
+ * event is for a subagent.
  */
 export interface Events {
   "factory.started": { pid: number; project: string; logger: string; url: string };

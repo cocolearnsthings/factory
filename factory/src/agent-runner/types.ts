@@ -1,4 +1,5 @@
 import type { AbsolutePath, McpHttpServer, Spec, WorkspaceFiles, WorkspaceSpec } from '../config/types.ts';
+import type { Logger } from '../logger/types.ts';
 
 export type WorkspaceType = 'worktree' | 'devbox';
 export type WorktreeNameOrDevboxName = string;
@@ -103,7 +104,8 @@ export class LaunchException extends Error {
   }
 }
 
-export type Launcher = (spec: Spec, workspace: Workspace) => Promise<AgentSession>;
+/** `task` is the task id, or the name of a scheduled job. It names the session in the log. */
+export type Launcher = (spec: Spec, workspace: Workspace, task: string) => Promise<AgentSession>;
 
 export interface HarnessAdapter {
   launch(start: HarnessStart): Promise<AgentSession>;
@@ -114,6 +116,8 @@ export interface HarnessStart {
   instructions: string;
   workspaceFiles: WorkspaceFiles;
   exec: (command: Command) => Promise<Connection>;
+  task: string;
+  logger: Logger;
 }
 
 export interface TrackerToolAccess {

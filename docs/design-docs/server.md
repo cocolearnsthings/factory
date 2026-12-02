@@ -218,7 +218,7 @@ methods of the task driver in `factory/src/orchestrator/task-driver.ts`.
    progress: `environment.prepare(task.id, config.workspace)`, the health
    command of the workspace, `workspace.setupCommand` of the project when
    it has one, `trackerTools.open({ task: task.id })`,
-   `runtime.launch(spec, workspace)`, then `session.start(prompt)`. On
+   `runtime.launch(spec, workspace, key)`, then `session.start(prompt)`. On
    success the task is `running`. On a `LaunchException` the rule of its
    reason applies. See the table of live tasks.
 

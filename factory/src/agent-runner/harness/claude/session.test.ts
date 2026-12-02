@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { makeProject, type Project } from "../../../../tests/support/project.ts";
 import { until } from "../../../../tests/support/wait.ts";
 import type { Spec, McpHttpServer, WorkspaceFiles } from "../../../config/types.ts";
+import { type EmittedRecord, memoryLogger } from "../../../logger/index.ts";
 import { type AgentEvent, type AgentSession, type Command, LaunchException, LEAD_AGENT, type Workspace } from "../../types.ts";
 import { startLocalProcess } from "../../workspace/local-process.ts";
 import { claudeAdapter } from "./index.ts";
@@ -155,6 +156,9 @@ describe("claude session: the stop of a session", () => {
         },
       ]);
       expect(secondPrompt).toThrow(`session '${session.sessionId}' got a second prompt; one session takes one prompt`);
+      const facts = { task: "FAC-1", session: session.sessionId, harness: "claude" };
+      expect(rig.records).toContainEqual({ event: "harness.stderr", fields: { ...facts, line: "error: unknown option '--no-such-option'" } });
+      expect(rig.records).toContainEqual({ event: "harness.exited", fields: { ...facts, exitCode: 1, signal: null, exit: "error" } });
       rig.project.pass();
     },
     LAUNCH_LIMIT_MS,
@@ -432,6 +436,7 @@ interface Rig {
   harnessCommand(): Command;
   harnessOutput(): string;
   privateFilesRoot: string;
+  records: readonly EmittedRecord[];
   launch(options?: { instructions?: string; tools?: McpHttpServer[]; workspaceFiles?: WorkspaceFiles }): Promise<AgentSession>;
 }
 
@@ -458,8 +463,10 @@ async function _makeRig(name: string, harnessCommand: string[] = CLAUDE): Promis
     agent: { model: "haiku", promptFile: project.promptFile, tools: [] },
   };
   const commands: Command[] = [];
+  const logger = memoryLogger();
   let harnessOutput = "";
   return {
+    records: logger.records,
     project,
     workspace,
     spec,
@@ -477,6 +484,8 @@ async function _makeRig(name: string, harnessCommand: string[] = CLAUDE): Promis
         workspace,
         instructions,
         workspaceFiles,
+        task: "FAC-1",
+        logger,
         exec: async (command) => {
           commands.push(command);
           const program = startLocalProcess(command);

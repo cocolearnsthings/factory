@@ -1,4 +1,5 @@
 import * as z from "zod";
+import type { Logger } from "../../../logger/types.ts";
 import { type AgentEvent, type AgentSession, type Connection, LaunchException, LEAD_AGENT, type Prompt } from "../../types.ts";
 import { lines } from "../lines.ts";
 import { type Incoming, JsonRpcConnection } from "./connection.ts";
@@ -12,9 +13,13 @@ export class CodexSession implements AgentSession {
   private closed: Promise<void> | null = null;
   private readonly streamEnd = Promise.withResolvers<void>();
 
-  static async open(program: Connection, thread: ClientCall, answerLimitMs: number): Promise<CodexSession> {
-    const link = new JsonRpcConnection(program);
-    const errorOutput = new ErrorOutput(program.log);
+  static async open(program: Connection, thread: ClientCall, answerLimitMs: number, log: { task: string; logger: Logger }): Promise<CodexSession> {
+    const link = new JsonRpcConnection(program, (method) => log.logger.emit("harness.request.unserved", { task: log.task, method }));
+    const errorOutput = new ErrorOutput(program.log, log);
+    void program.ended().then(({ exitCode, signal }) => {
+      const exit = signal !== null ? "signal" : exitCode === 0 ? "ok" : "error";
+      log.logger.emit("harness.exited", { ...errorOutput.facts(), exitCode, signal, exit });
+    });
     try {
       await handshake(link, answerLimitMs);
       const answer = ThreadAnswer.safeParse(await link.callAndDropNotifications(thread, answerLimitMs));
@@ -149,21 +154,26 @@ class ErrorOutput {
   tail = "";
   readonly ended: Promise<void>;
 
-  constructor(log: ReadableStream<Uint8Array>) {
-    this.ended = this.pass(log);
+  constructor(
+    output: ReadableStream<Uint8Array>,
+    private readonly log: { task: string; logger: Logger },
+  ) {
+    this.ended = this.pass(output);
   }
 
-  private async pass(log: ReadableStream<Uint8Array>): Promise<void> {
+  facts(): { task: string; session: string | null; harness: "codex" } {
+    return { task: this.log.task, session: this.sessionId, harness: "codex" };
+  }
+
+  private async pass(output: ReadableStream<Uint8Array>): Promise<void> {
     const tailChars = 1_000;
-    const name = (): string => (this.sessionId === null ? "codex" : `codex: session ${this.sessionId}`);
     try {
-      for await (const line of lines(log)) {
-        console.error(`${name()}: ${line}`);
+      for await (const line of lines(output)) {
+        this.log.logger.emit("harness.stderr", { ...this.facts(), line });
         this.tail = `${this.tail}${line}\n`.slice(-tailChars);
       }
     } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      console.error(`${name()}: cannot read the error output of the harness program: ${reason}. Its later errors are lost.`);
+      this.log.logger.emit("harness.stderr.lost", { ...this.facts(), error: error instanceof Error ? error.message : String(error) });
     }
   }
 }

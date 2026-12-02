@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { makeProject, type Project } from "../../../../tests/support/project.ts";
 import { until } from "../../../../tests/support/wait.ts";
 import type { Spec, McpHttpServer } from "../../../config/types.ts";
+import { type EmittedRecord, memoryLogger } from "../../../logger/index.ts";
+import type { Logger } from "../../../logger/types.ts";
 import { type AgentEvent, type AgentSession, type Command, LaunchException, LEAD_AGENT, type Workspace } from "../../types.ts";
 import { startLocalProcess } from "../../workspace/local-process.ts";
 import { codexAdapter } from "./index.ts";
@@ -215,6 +217,12 @@ describe("codex session: launch", () => {
         ),
       });
       expect(rig.processes()).toEqual([]);
+      const facts = { task: "FAC-1", session: null, harness: "codex" };
+      expect(rig.logger.records).toContainEqual({ event: "harness.exited", fields: { ...facts, exitCode: 2, signal: null, exit: "error" } });
+      expect(rig.logger.records).toContainEqual({
+        event: "harness.stderr",
+        fields: { ...facts, line: expect.stringContaining("unexpected argument '--no-such-option' found") },
+      });
       rig.project.pass();
     },
     LAUNCH_LIMIT_MS,
@@ -227,7 +235,7 @@ describe("codex session: launch", () => {
       const program = startLocalProcess(rig.workspace.startHarnessCommand(rig.spec));
       const whileItRuns = await until(() => rig?.processes(), { ms: 10_000, what: "the app-server runs" });
 
-      const open = CodexSession.open(program, threadStart(rig.workspace.workingDir, rig.spec.agent, ""), 1_000);
+      const open = CodexSession.open(program, threadStart(rig.workspace.workingDir, rig.spec.agent, ""), 1_000, { task: "FAC-1", logger: rig.logger });
 
       await expect(open).rejects.toBeInstanceOf(LaunchException);
       await expect(open).rejects.toMatchObject({
@@ -281,6 +289,7 @@ interface Rig {
   commands: Command[];
   privateFilesRoot: string;
   processes(): number[];
+  logger: Logger & { readonly records: EmittedRecord[] };
   launch(options?: { instructions?: string; tools?: McpHttpServer[] }): Promise<AgentSession>;
 }
 
@@ -305,6 +314,7 @@ async function _makeRig(name: string, harnessCommand: string[] = CODEX_COMMAND):
     agent: { model: MODEL, promptFile: project.promptFile, tools: [] },
   };
   const commands: Command[] = [];
+  const logger = memoryLogger();
   const processes = (): number[] => _processesWhere("environ", `TMPDIR=${privateFilesRoot}\0`);
   project.onClose(async () => {
     for (const pid of processes()) process.kill(pid, "SIGKILL");
@@ -316,12 +326,15 @@ async function _makeRig(name: string, harnessCommand: string[] = CODEX_COMMAND):
     commands,
     privateFilesRoot,
     processes,
+    logger,
     launch: async ({ instructions = "You do the task of the prompt.", tools = [] } = {}) => {
       const session = await codexAdapter.launch({
         spec: { ...spec, agent: { ...spec.agent, tools } },
         workspace,
         instructions,
         workspaceFiles: { blueprints: [], agents: [], skills: [] },
+        task: "FAC-1",
+        logger,
         exec: async (command) => {
           commands.push(command);
           return startLocalProcess(command);

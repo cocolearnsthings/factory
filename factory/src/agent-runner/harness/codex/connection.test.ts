@@ -137,5 +137,5 @@ async function _startAppServer(name: string): Promise<{ project: Project; progra
   const program = startLocalProcess({ argv: CODEX_COMMAND, cwd: project.projectDir, entireEnv: env, timeoutMs: 4 * ANSWER_LIMIT_MS, loopbackPortsOfFactoryMachine: [] });
   project.onClose(() => program.terminate(2_000));
   drainSoThatAFullPipeDoesNotStopTheProgram(program.log);
-  return { project, program, link: new JsonRpcConnection(program) };
+  return { project, program, link: new JsonRpcConnection(program, () => {}) };
 }

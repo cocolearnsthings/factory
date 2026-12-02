@@ -9,7 +9,10 @@ export class JsonRpcConnection {
   private nextId = 1;
   private openRead: string | null = null;
 
-  constructor(program: Connection) {
+  constructor(
+    program: Connection,
+    private readonly onUnservedRequest: (method: string) => void,
+  ) {
     this.lines = lines(program.readable);
     this.stdin = program.writable.getWriter();
   }
@@ -72,9 +75,7 @@ export class JsonRpcConnection {
       if (message.kind !== "request") return message;
       const answer = answerTo(message);
       this.send({ id: message.id, ...answer });
-      if ("error" in answer) {
-        console.error(`codex: the app-server sent the request '${message.method}', which the adapter does not serve. The request got an error answer.`);
-      }
+      if ("error" in answer) this.onUnservedRequest(message.method);
     }
   }
 
