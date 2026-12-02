@@ -241,7 +241,12 @@ async function endpoint($: EngineInterface): Promise<Endpoint> {
         'The command `factory state-dir` did not start. Put the executable `factory` on PATH.',
       )
     })
-    if (ran.exitCode !== 0) throw new Fault(ran.stderr.trim())
+    if (ran.exitCode !== 0) {
+      throw new Fault(
+        ran.stderr.trim() ||
+          `The command \`factory state-dir\` ended with the status ${ran.exitCode} and wrote no error.`,
+      )
+    }
     stateDir = ran.stdout.trim()
   }
   const file = `${stateDir}/endpoint.json`

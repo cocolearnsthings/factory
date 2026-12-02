@@ -186,6 +186,7 @@ for (const [fault, cause] of [
   ['status401', 'The factory process answered `GET /api/v1/project` with the status 401.'],
   ['refusedConnection', 'The factory process of `endpoint.json` does not answer.'],
   ['stateDirFails', 'factory state-dir: /project/factory.yaml: the file does not exist.'],
+  ['stateDirFailsWithNoStderr', 'The command `factory state-dir` ended with the status 1 and wrote no error.'],
   ['factoryNotOnPath', 'The command `factory state-dir` did not start. Put the executable `factory` on PATH.'],
 ] as const) {
   test(`with the fault ${fault}, the pane names factory run, and shows the data after the fault ends`, async ($, on) => {
@@ -353,7 +354,13 @@ test('the pane declines a value that an earlier version stored', async ($, on) =
 type World = {
   loop: string
   tasks: readonly object[]
-  fault?: 'noEndpointFile' | 'status401' | 'refusedConnection' | 'stateDirFails' | 'factoryNotOnPath'
+  fault?:
+    | 'noEndpointFile'
+    | 'status401'
+    | 'refusedConnection'
+    | 'stateDirFails'
+    | 'stateDirFailsWithNoStderr'
+    | 'factoryNotOnPath'
   paneWaits?: string
   endpointText?: string
   bodyText?: string
@@ -384,13 +391,18 @@ function _makeFactory(on: On, world: World) {
   })
   on('process.run', (_, e) => {
     if (world.fault === 'factoryNotOnPath') throw new Error('spawn factory ENOENT')
-    const fails = world.fault === 'stateDirFails' || e.argv.join(' ') !== 'factory state-dir'
+    const isSilent = world.fault === 'stateDirFailsWithNoStderr'
+    const fails =
+      isSilent || world.fault === 'stateDirFails' || e.argv.join(' ') !== 'factory state-dir'
 
     return {
       value: {
         exitCode: fails ? 1 : 0,
         stdout: fails ? '' : `${world.stateDir ?? '/state/demo'}\n`,
-        stderr: fails ? 'factory state-dir: /project/factory.yaml: the file does not exist.\n' : '',
+        stderr:
+          fails && !isSilent
+            ? 'factory state-dir: /project/factory.yaml: the file does not exist.\n'
+            : '',
         isStdoutTruncated: false,
         isStderrTruncated: false,
       },
