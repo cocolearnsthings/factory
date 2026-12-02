@@ -65,8 +65,8 @@ describe("the devbox environment on a real Coder deployment", () => {
         expect(again.key).toBe(first.key);
         expect(await _run(environment, again, ["cat", "work.txt"])).toEqual({ stdout: "work\n", exitCode: 0 });
 
-        await environment.teardown(first);
-        await environment.teardown(first);
+        await environment.teardown(firstKey, workspaceSpec);
+        await environment.teardown(firstKey, workspaceSpec);
 
         const second = await environment.prepare(secondKey, workspaceSpec);
         given.add(second.key);
@@ -82,7 +82,7 @@ describe("the devbox environment on a real Coder deployment", () => {
         });
         expect((await _runCommand(environment, second, second.getWorkspaceHealthCommand())).exitCode).toBe(0);
 
-        await environment.teardown(second);
+        await environment.teardown(secondKey, workspaceSpec);
       } finally {
         for (const name of given) await _coder(coderEnv, deleteArgs(name));
         if (given.size === 0) {

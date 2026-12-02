@@ -71,8 +71,8 @@ export interface WorkspaceEnvironment {
   /** Creates the workspace of the key, or gives the one that exists. */
   prepare(key: string, spec: WorkspaceSpec): Promise<Workspace>;
   exec(workspace: Workspace, launcher: Command): Promise<Connection>;
-  /** A workspace that does not exist is not an error. */
-  teardown(workspace: Workspace): Promise<void>;
+  /** Removes the workspace of the key. A key with no workspace is not an error. */
+  teardown(key: string, spec: WorkspaceSpec): Promise<void>;
 }
 
 export interface Prompt { text: string }
@@ -197,7 +197,7 @@ sequenceDiagram
     D->>S: start(prompt)
     S-->>D: batches of AgentEvent
     D->>S: close()
-    D->>E: teardown(workspace), when the task is done or cancelled
+    D->>E: teardown(key, spec), when the task is done or cancelled
 ```
 
 `WorkspaceEnvironment.setup(spec)` runs one time, when the factory process
@@ -242,7 +242,7 @@ The branch is `factory/<workspaceKey(key)>`.
 | `setup(spec)` | Checks that `workspace.repo` is a git repository (`git rev-parse --git-dir`), that it has a remote `origin` (`git remote get-url origin`), and that `origin` has the branch `baseBranch` (the fetch of case 4). A repository with no `origin` fails with the `git remote add` command that adds one. Creates `workspace.root` with its parents. A second call changes nothing. It must run before `prepare` and `teardown`. |
 | `prepare(key, spec)` | Gives the worktree of the key. See the four cases below. |
 | `exec(workspace, command)` | Starts the command with `startLocalProcess`. A `cwd` that does not exist, or whose real path is not `workingDir` or below it, throws `LaunchException` with `failed`. A program that cannot start throws `LaunchException` with `harnessMissing` and the program name. |
-| `teardown(workspace)` | Runs `git worktree remove --force --force <path>` when the repository of `setup` records the path as a worktree. It keeps the branch. Work that is not committed is lost. A workspace that does not exist is not an error. |
+| `teardown(key, spec)` | Runs `git worktree remove --force --force <path>` when the repository of `setup` records the path of the key as a worktree. The path is the path that `prepare` gives for the key. It keeps the branch. Work that is not committed is lost. A key with no worktree is not an error, and a `workspace.root` that does not exist is not an error. A call before `setup` throws `LaunchException` with `failed`. |
 
 `prepare` reads `git worktree list --porcelain -z`. It gives the same result
 when it runs again.
@@ -340,7 +340,7 @@ starts in that directory.
 | `setup(spec)` | Reads the devboxes of the Coder user with `coder list --output json`. Takes each devbox whose name is the name prefix plus a number as a free devbox of the pool. Starts the creation of the free devboxes and does not wait for them. A second call changes nothing. |
 | `prepare(key, spec)` | Takes the devbox of the key, a free devbox, or a new name. Makes the devbox run and makes the workspace of the key on it. The same key gives the same devbox. When no devbox is free at `maxWorkspaces`, it throws `LaunchException` with `workspaceCapacity`. |
 | `exec(workspace, command)` | Runs the command on the devbox through `coder ssh`. A workspace that no key uses, and a `cwd` outside `workingDir`, throw `LaunchException` with `failed`. |
-| `teardown(workspace)` | Resets a devbox that runs, stops it with `coder stop --yes <name>`, and gives it back to the pool. A devbox that does not run keeps its files until the `prepare` of the next key. A devbox that Coder does not have leaves the pool. |
+| `teardown(key, spec)` | Finds the devbox that the pool records as in use for the key. A key with no such devbox is not an error. Resets a devbox that runs, stops it with `coder stop --yes <name>`, and gives it back to the pool. A devbox that does not run keeps its files until the `prepare` of the next key. A devbox that Coder does not have leaves the pool. |
 
 No function deletes a devbox. Each failure other than `workspaceCapacity`
 is a `LaunchException` with `failed`.
@@ -913,6 +913,11 @@ An agent spec is `{ model, promptFile, tools }`, the key `agent` of
 - **A devbox of a task that waits.** A task in `needsInput` keeps its
   devbox, and the devbox keeps running. `WorkspaceEnvironment` has no method
   that stops a devbox and keeps its files.
+- **A devbox after a restart.** The pool is in memory only. `setup` of a
+  new factory process takes each devbox as free, so `teardown(key, spec)`
+  finds no devbox in use for a key of the earlier process. The devbox of a
+  task that ended keeps running, with its files, until a `prepare` takes
+  it.
 - **Who owns a devbox.** The name prefix holds a hash of the host name, the
   project name, the template, and the preset. Two factory processes on one
   host with one project name, one template, one preset, and one Coder user
