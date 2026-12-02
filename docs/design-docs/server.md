@@ -279,9 +279,11 @@ process. The next start tries again.
 The cost of step 2 is two more task lists for each beat, `done` and
 `cancelled`. On the first beat after a start, each `done` or `cancelled`
 task gets one `teardown` call. For a task with no workspace, the call of
-the worktree environment is one `git worktree list`. When a read of step 2
-fails, the task driver gives one warning and removes nothing before the
-next beat.
+the worktree environment is one `git worktree list`. `shutdown()` waits for
+the queue of `teardown` calls. A stop soon after a start with many `done`
+or `cancelled` tasks thus waits for one `teardown` call for each such task.
+When a read of step 2 fails, the task driver gives one warning and removes
+nothing before the next beat.
 
 `check()` also closes each scheduled session that ended and removes its
 workspace.
