@@ -1,5 +1,6 @@
 {
   "name": "factory",
   "version": "0.1.0",
-  "description": "See the state of a factory project, pause and resume it, and create tasks."
+  "description": "See the state of a factory project, pause and resume it, and create tasks.",
+  "types": "./types/index.d.ts"
 }
