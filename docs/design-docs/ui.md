@@ -204,8 +204,10 @@ Each 2 seconds, and at each press of a button, the module does these steps:
 
 The token is only in a local variable of one poll or one press.
 `FactoryView` has no field for the token and no field for the URL. The
-causes that the pane shows are fixed words of the module, not the text of
-an error of the engine.
+causes that the pane shows are fixed words of the module, or the stderr of
+`factory state-dir`. That command reads `factory.yaml` only, so its stderr
+cannot hold the token. No text of another error reaches the pane. An error
+of `JSON.parse` can quote `endpoint.json`, which holds the token.
 
 A step that fails gives the view `noProcess` with the cause. The pane then
 names `factory run`, and the status line shows `factory: no process`. The

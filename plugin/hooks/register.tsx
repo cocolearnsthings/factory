@@ -133,7 +133,7 @@ async function command(
   try {
     await request($, await endpoint($), 'POST', `/api/v1/project/${name}`)
   } catch (error) {
-    $.ui.toast(`factory ${name}: ${error instanceof Error ? error.message : String(error)}`)
+    $.ui.toast(`factory ${name}: ${causeOf(error)}`)
   }
   await poll($)
 }
@@ -141,14 +141,14 @@ async function command(
 async function currentView($: EngineInterface): Promise<FactoryView> {
   try {
     const server = await endpoint($)
-    const project = JSON.parse(
-      await request($, server, 'GET', '/api/v1/project'),
-    ) as { state?: unknown } | null
-    const tasks = JSON.parse(
-      await request($, server, 'GET', '/api/v1/tasks'),
-    ) as TaskInfo[] | null
+    const project = (await request($, server, 'GET', '/api/v1/project')) as {
+      state?: unknown
+    } | null
+    const tasks = (await request($, server, 'GET', '/api/v1/tasks')) as
+      | TaskInfo[]
+      | null
     if (typeof project?.state !== 'string' || !Array.isArray(tasks)) {
-      throw new Error(
+      throw new Fault(
         'The factory process answered with a body that the plugin does not know. ' +
           'Make sure that the plugin and the factory process have the same version.',
       )
@@ -193,11 +193,21 @@ async function currentView($: EngineInterface): Promise<FactoryView> {
       ),
     }
   } catch (error) {
-    return {
-      kind: 'noProcess',
-      cause: error instanceof Error ? error.message : String(error),
-    }
+    return { kind: 'noProcess', cause: causeOf(error) }
   }
+}
+
+/**
+ * An error that the pane shows. Its message is fixed words of this module, or
+ * the stderr of `factory state-dir`. It holds no text of another error,
+ * because that text can hold the token.
+ */
+class Fault extends Error {}
+
+function causeOf(error: unknown): string {
+  return error instanceof Fault
+    ? error.message
+    : 'The plugin failed with an error that it does not name.'
 }
 
 /** The part of `TaskInfo` of `factory/src/orchestrator/types.ts` that the pane shows. */
@@ -218,20 +228,23 @@ type Endpoint = { url: string; token: string }
 async function endpoint($: EngineInterface): Promise<Endpoint> {
   if (stateDir === undefined) {
     const ran = await $.process.run(['factory', 'state-dir']).catch(() => {
-      throw new Error(
+      throw new Fault(
         'The command `factory state-dir` did not start. Put the executable `factory` on PATH.',
       )
     })
-    if (ran.exitCode !== 0) throw new Error(ran.stderr.trim())
+    if (ran.exitCode !== 0) throw new Fault(ran.stderr.trim())
     stateDir = ran.stdout.trim()
   }
   const file = `${stateDir}/endpoint.json`
   const text = await $.fs.read(file).catch(() => {
-    throw new Error(`The file ${file} does not exist.`)
+    throw new Fault(`The file ${file} does not exist.`)
   })
-  const value = JSON.parse(text) as { url?: unknown; token?: unknown } | null
+  const value = parsed(text, `The file ${file} is not JSON.`) as {
+    url?: unknown
+    token?: unknown
+  } | null
   if (typeof value?.url !== 'string' || typeof value.token !== 'string') {
-    throw new Error(`The file ${file} does not hold \`url\` and \`token\`.`)
+    throw new Fault(`The file ${file} does not hold \`url\` and \`token\`.`)
   }
 
   return { url: value.url, token: value.token }
@@ -242,22 +255,33 @@ async function request(
   { url, token }: Endpoint,
   method: 'GET' | 'POST',
   path: string,
-): Promise<string> {
+): Promise<unknown> {
   const answer = await $.http
     .fetch(`${url}${path}`, {
       method,
       headers: { Authorization: `Bearer ${token}` },
     })
     .catch(() => {
-      throw new Error('The factory process of `endpoint.json` does not answer.')
+      throw new Fault('The factory process of `endpoint.json` does not answer.')
     })
   if (!answer.ok) {
-    throw new Error(
+    throw new Fault(
       `The factory process answered \`${method} ${path}\` with the status ${answer.status}.`,
     )
   }
 
-  return answer.text
+  return parsed(
+    answer.text,
+    `The factory process answered \`${method} ${path}\` with a body that is not JSON.`,
+  )
+}
+
+function parsed(json: string, fault: string): unknown {
+  try {
+    return JSON.parse(json)
+  } catch {
+    throw new Fault(fault)
+  }
 }
 
 function localTimeOfDay(isoTimestamp: string): string {

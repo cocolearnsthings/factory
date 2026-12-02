@@ -157,6 +157,72 @@ for (const [fault, cause] of [
   })
 }
 
+for (const [content, endpointText, cause] of [
+  [
+    'a text that is not JSON',
+    `{"url":"${URL}","token":${TOKEN}}`,
+    'The file /state/demo/endpoint.json is not JSON.',
+  ],
+  [
+    'a token and no URL',
+    JSON.stringify({ token: TOKEN }),
+    'The file /state/demo/endpoint.json does not hold `url` and `token`.',
+  ],
+] as const) {
+  test(`with ${content} in endpoint.json, the pane shows fixed words, and the token stays out of each output`, async ($, on) => {
+    const clock = mock.clock(on)
+    const factory = _makeFactory(on, { loop: 'running', tasks: TASKS, endpointText })
+    const stored: unknown[] = []
+    on('state.set', (_, e, next) => {
+      stored.push(e.value)
+
+      return next(e)
+    })
+    await $.session.start(SESSION)
+    await clock.settle()
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+    expect((await ui.findAll({ type: 'Text' })).map(({ text }) => text)).toEqual([
+      'No factory process answers.',
+      cause,
+      'Run `factory run` in the project directory.',
+    ])
+    expect(JSON.stringify(await ui.drawn())).not.toContain(TOKEN)
+    expect(JSON.stringify(stored)).toContain('"kind":"noProcess"')
+    expect(JSON.stringify(stored)).not.toContain(TOKEN)
+    expect(JSON.stringify(factory.statuses)).not.toContain(TOKEN)
+    await ui.unmount()
+  })
+}
+
+for (const [content, world, cause] of [
+  [
+    'a body that is not JSON',
+    { loop: 'running', tasks: TASKS, bodyText: `<html>${TOKEN}` },
+    'The factory process answered `GET /api/v1/project` with a body that is not JSON.',
+  ],
+  [
+    'a task that the plugin does not know',
+    { loop: 'running', tasks: [{ id: TOKEN }] },
+    'The plugin failed with an error that it does not name.',
+  ],
+] as const) {
+  test(`with ${content} in an answer of the factory process, the pane shows fixed words`, async ($, on) => {
+    const clock = mock.clock(on)
+    _makeFactory(on, world)
+    await $.session.start(SESSION)
+    await clock.settle()
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+    expect((await ui.findAll({ type: 'Text' })).map(({ text }) => text)).toEqual([
+      'No factory process answers.',
+      cause,
+      'Run `factory run` in the project directory.',
+    ])
+    await ui.unmount()
+  })
+}
+
 test('/factory says why, when no surface draws the pane', async ($, on) => {
   const clock = mock.clock(on)
   _makeFactory(on, { loop: 'running', tasks: TASKS, paneWaits: 'the terminal has 100 columns' })
@@ -205,6 +271,8 @@ type World = {
   tasks: readonly object[]
   fault?: 'noEndpointFile' | 'status401' | 'refusedConnection' | 'stateDirFails' | 'factoryNotOnPath'
   paneWaits?: string
+  endpointText?: string
+  bodyText?: string
 }
 
 /** Stands for the engine and for a factory process that answers at `URL` with `TOKEN`. */
@@ -243,7 +311,7 @@ function _makeFactory(on: On, world: World) {
   })
   on('fs.read', (_, e) =>
     e.path === '/state/demo/endpoint.json' && world.fault !== 'noEndpointFile'
-      ? { value: JSON.stringify({ url: URL, token: TOKEN, pid: 1 }) }
+      ? { value: world.endpointText ?? JSON.stringify({ url: URL, token: TOKEN, pid: 1 }) }
       : { deny: 'ENOENT' },
   )
   on('http.fetch', (_, e) => {
@@ -264,7 +332,7 @@ function _makeFactory(on: On, world: World) {
         status: answer === undefined ? 404 : 200,
         ok: answer !== undefined,
         headers: {},
-        text: JSON.stringify(answer?.() ?? null),
+        text: world.bodyText ?? JSON.stringify(answer?.() ?? null),
       },
     }
   })
