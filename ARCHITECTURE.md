@@ -94,7 +94,7 @@ A design doc gives the reasons and the full interface of each component:
 | `AGENTS.md` | The map of the documents and the rules for work in this repository |
 | `docs/design-docs/` | The decisions and their reasons, one doc for each component |
 | `docs/references/` | Facts about external systems, with sources |
-| `docs/images/` | The screens of the two UIs that `README.md` shows. `./dev screenshots` makes them from the last demo run. |
+| `docs/images/` | The screens of the two UIs that `README.md` shows. `./dev screenshots` makes the four `.png` files from the last demo run. A human made `factory-in-progress.webp` in a run of Factory on its own repository, and no command makes it again. |
 | `skills/` | How to write code and prose |
 | `blueprints/` | The bundled blueprint files `implement.md`, `plan.md`, `debug.md`, and `hillclimb.md`, the prompt file `lead.md`, the role files in `roles/`, and an example spec in `example/factory.yaml`. A project lists the files that it uses in `workspaceFiles`. With the skills in `skills/`, the files also run with Claude Code alone. `blueprints/README.md` has the commands. |
 | `plugin/` | The plugin for Claude Code and Codex: `.mcp.json`, one manifest for each program, and the skills `status` and `plan` |
