@@ -72,7 +72,6 @@ describe("pause and resume", () => {
       config: { retryDelayMs: 500 },
       script: { plan: (key, attempt) => (key === "FAC-3" && attempt === 1 ? "failRun" : "hang") },
     });
-    _collectWarnings();
     await rig.orchestrator.start(rig.config);
     await until(
       () => rig.liveStatusOf("FAC-1") === "running" && rig.liveStatusOf("FAC-3") === "awaitingRetry",
@@ -260,21 +259,21 @@ describe("the events and the errors of the loop", () => {
   test("a beat of the timer that fails gives a warning, and the next beat runs", async () => {
     _refuseRoot();
     const rig = await _makeRig({ name: "loop-beat-fails", tasks: [], script: { plan: () => "hang" } });
-    const warnings = _collectWarnings();
     await rig.orchestrator.start(rig.config);
 
     const allowWrites = _refuseWritesToTheEventsFile(rig);
     const created = await rig.tracker.createTask("Create hello.txt", true, []);
     try {
-      await until(() => warnings.some((warning) => warning.startsWith("orchestrator: ")), _limit("the orchestrator gives a warning"));
+      await until(() => rig.warnings().some(({ event }) => event === "loop.beat.failed"), _limit("the orchestrator gives a warning"));
     } finally {
       allowWrites();
     }
     await until(() => rig.liveStatusOf(created.id) === "running", _limit("a later beat runs the task"));
 
-    expect(warnings.find((warning) => warning.startsWith("orchestrator: "))).toStartWith(
-      "orchestrator: a beat failed. The loop continues, and the next beat tries again. Cause: ",
-    );
+    expect(rig.warnings().find(({ event }) => event === "loop.beat.failed")).toEqual({
+      event: "loop.beat.failed",
+      fields: { error: expect.stringContaining("events.jsonl") },
+    });
     rig.project.pass();
   });
 });
@@ -299,14 +298,6 @@ function _refuseWritesToTheEventsFile(rig: Rig): () => void {
   const readAndWrite = 0o600;
   chmodSync(eventsFile, readOnly);
   return () => chmodSync(eventsFile, readAndWrite);
-}
-
-function _collectWarnings(): string[] {
-  const warnings: string[] = [];
-  spyOn(console, "warn").mockImplementation((message: unknown) => {
-    warnings.push(String(message));
-  });
-  return warnings;
 }
 
 function _refuseRoot(): void {

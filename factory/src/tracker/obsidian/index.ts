@@ -1,5 +1,6 @@
 import { statSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import type { Logger } from "../../logger/types.ts";
 import { type Owner, STATUSES, type Status, type Task, type TaskUpdate, type TrackerClient, TrackerError } from "../types.ts";
 import { type ReadTaskFile, readTaskFile, readTaskFiles, rewriteTaskFile } from "./disk.ts";
 import { withLock, withLockedFile } from "./files.ts";
@@ -9,7 +10,7 @@ import { descProblem, fitsInUpdateHeading, InvalidTaskFile, newTaskFile, type Ta
  * Writes the Obsidian view `Tasks.base` into `dir` if `dir` does not have
  * that file. Fails with `invalid` if `dir` is not a directory.
  */
-export function createFileTracker(options: { dir: string; idPrefix: string }): TrackerClient {
+export function createFileTracker(options: { dir: string; idPrefix: string }, logger: Logger): TrackerClient {
   const { dir, idPrefix } = options;
   const startOfATaskFileName = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
   if (!startOfATaskFileName.test(idPrefix)) {
@@ -26,7 +27,7 @@ export function createFileTracker(options: { dir: string; idPrefix: string }): T
       throw new Error(`cannot write the Obsidian view '${baseFile}': ${(error as Error).message}`, { cause: error });
     }
   }
-  return new FileTracker(dir, idPrefix);
+  return new FileTracker(dir, idPrefix, logger);
 }
 
 class FileTracker implements TrackerClient {
@@ -35,6 +36,7 @@ class FileTracker implements TrackerClient {
   constructor(
     private readonly dir: string,
     private readonly idPrefix: string,
+    private readonly logger: Logger,
   ) {}
 
   async getTasks(status: Status): Promise<Task[]> {
@@ -141,7 +143,7 @@ class FileTracker implements TrackerClient {
         entries.set(id, duplicate);
       }
     }
-    for (const problem of problems) console.warn(`file tracker: left a file out of the task list: ${problem.message}`);
+    for (const problem of problems) this.logger.emit("tracker.file.skipped", { file: problem.path, error: problem.message });
 
     this.pathOfIdAtLastScan = new Map(
       [...entries].flatMap(([id, entry]) => (entry instanceof InvalidTaskFile ? [] : [[id, entry.path] as const])),

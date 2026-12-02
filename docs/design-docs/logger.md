@@ -218,6 +218,9 @@ and the name `factory` as `service.name`.
   attributes are `harness`, `model`, `type`, `status`, `outcome`, `reason`,
   `route`, `name`, `state`, `stopReason`, and `exit`. Each has a small set
   of values.
+- `route` is the method and the path of the route as the API Server
+  declares it, for example `GET /api/v1/tasks/:taskId/feed`. It is `none`
+  for a request that the API Server refuses before it finds a route.
 - Each component emits a failure one time. The task driver emits the
   consequence for the task: a retry, or `needsInput`.
 - No record holds the token of the API Server, the token of a tracker tool

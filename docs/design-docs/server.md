@@ -94,10 +94,10 @@ export interface Orchestrator {
 ```typescript
 // factory/src/orchestrator/task-driver.ts
 export function createTaskDriver(deps: {
-  config: Config; tracker: TrackerClient; runtime: Runtime; store: TaskHistoryStore;
+  config: Config; tracker: TrackerClient; runtime: Runtime; store: TaskHistoryStore; logger: Logger;
 }): TaskDriver;
 // factory/src/orchestrator/orchestrator.ts
-export function createOrchestrator(deps: { taskDriver: TaskDriver; store: TaskHistoryStore }): Orchestrator;
+export function createOrchestrator(deps: { taskDriver: TaskDriver; store: TaskHistoryStore; logger: Logger }): Orchestrator;
 ```
 
 ### API Server
@@ -132,7 +132,7 @@ export interface ProjectServer {
 | Function | File |
 | --- | --- |
 | `createProjectServer(deps: { orchestrator: Orchestrator; taskDriver: TaskDriver; store: TaskHistoryStore; config: Config }): ProjectServer` | `factory/src/server/project-server.ts` |
-| `serveProject(server: ProjectServer, options: { stateDir: string }, idleTimeoutSeconds = 10): Promise<{ url: string; close(): Promise<void> }>` | `factory/src/server/http.ts` |
+| `serveProject(server: ProjectServer, options: { stateDir: string; logger: Logger }, idleTimeoutSeconds = 10): Promise<{ url: string; close(): Promise<void> }>` | `factory/src/server/http.ts` |
 | `connectProject(stateDir: string): ProjectServer`, and `class ClientError extends Error` | `factory/src/server/client.ts` |
 | `acquireDaemonLock(stateDir: string): Promise<{ release(): Promise<void> }>` | `factory/src/server/daemon-lock.ts` |
 | `readEndpoint(stateDir: string): Endpoint \| null`, `writeEndpoint`, `removeEndpoint`, `interface Endpoint { url: string; token: Secret; pid: number }`, and `class Secret` | `factory/src/server/endpoint.ts` |

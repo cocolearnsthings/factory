@@ -8,6 +8,7 @@ import {
   type Workspace,
 } from "../agent-runner/types.ts";
 import type { Config, ScheduleEntry, Spec } from "../config/types.ts";
+import type { Logger } from "../logger/types.ts";
 import type { TaskHistoryStore } from "../storage/store.ts";
 import { newTaskUpdate, readTaskThroughUpdateWithNoChange, STATUSES, type Status, type Task, type TrackerClient, TrackerError } from "../tracker/types.ts";
 import { agentEventDto, type SessionFacts, sessionEventDto, taskEventDto } from "./dto.ts";
@@ -21,8 +22,9 @@ export function createTaskDriver(deps: {
   tracker: TrackerClient;
   runtime: Runtime;
   store: TaskHistoryStore;
+  logger: Logger;
 }): TaskDriver {
-  return new Driver(deps.config, deps.tracker, deps.runtime, deps.store);
+  return new Driver(deps.config, deps.tracker, deps.runtime, deps.store, deps.logger);
 }
 
 class Driver implements TaskDriver {
@@ -41,6 +43,7 @@ class Driver implements TaskDriver {
     private readonly tracker: TrackerClient,
     private readonly runtime: Runtime,
     private readonly store: TaskHistoryStore,
+    private readonly logger: Logger,
   ) {
     const nowMs = Date.now();
     this.scheduledJobs = config.schedule.map((entry) => ({ entry, nextStartMs: nowMs + entry.everyMs }));
@@ -88,9 +91,12 @@ class Driver implements TaskDriver {
         job.nextStartMs = nowMs + entry.everyMs;
         const launch = (shutdown: AbortSignal): Promise<void> => this.launchScheduled(entry, shutdown);
         this.launchOutsideSteps(name, launch, async (_step, failure) => {
-          if (failure === null) return;
+          if (failure === null) {
+            this.logger.emit("schedule.started", { job: name });
+            return;
+          }
           this.runtime.trackerTools.closeAndForgetRequestedStatus({ scheduledJob: name });
-          warn(`the scheduled job '${name}' did not start (${failure.reason}). Its next start is ${entry.everyMs} ms after this one`, failure);
+          this.logger.emit("schedule.failed", { job: name, error: failure.message });
         });
       }
     });
@@ -130,7 +136,9 @@ class Driver implements TaskDriver {
   private retryEachDueTask(step: Step): void {
     const nowMs = Date.now();
     for (const [id, liveTask] of this.liveTasks) {
-      if (shouldRetry(liveTask, nowMs)) step.apply(id, { type: "timePassed", nowMs });
+      if (!shouldRetry(liveTask, nowMs)) continue;
+      step.apply(id, { type: "timePassed", nowMs });
+      this.logger.emit("task.retry.started", { task: id, retries: liveTaskOf(this.liveTasks, id).retries });
     }
   }
 
@@ -151,7 +159,7 @@ class Driver implements TaskDriver {
       const hasDependency = ready.some((task) => task.dependsOn.length > 0);
       done = new Set(hasDependency ? (await this.tracker.getTasks("done")).map((task) => task.id) : []);
     } catch (error) {
-      warn("cannot read the `ready` tasks. No task gets a claim before the next beat", error);
+      this.logger.emit("tracker.read.failed", { error: messageOf(error) });
       return;
     }
     for (const id of this.blocked.keys()) if (!this.liveTasks.has(id)) this.blocked.delete(id);
@@ -159,17 +167,24 @@ class Driver implements TaskDriver {
     for (const task of ready) {
       if (hasWorkOfAnEarlierClaim(task.id)) continue;
       if (!task.dependsOn.every((id) => done.has(id))) {
-        this.blocked.set(task.id, "dependsOn");
+        this.block(task.id, "dependsOn");
       } else if (this.slotsInUse() >= this.config.slots) {
-        this.blocked.set(task.id, "slots");
+        this.block(task.id, "slots");
       } else {
         try {
           step.set(task.id, await this.claim(task));
+          this.logger.emit("task.claimed", { task: task.id, freeSlots: this.config.slots - this.slotsInUse() });
         } catch (error) {
-          warn(`cannot claim the task ${task.id}. The next beat claims it again`, error);
+          this.logger.emit("task.claim.failed", { task: task.id, error: messageOf(error) });
         }
       }
     }
+  }
+
+  private block(id: TaskId, reason: BlockedReason): void {
+    if (this.blocked.get(id) === reason) return;
+    this.blocked.set(id, reason);
+    this.logger.emit("task.blocked", { task: id, reason });
   }
 
   private async claim(task: Task): Promise<LiveTask> {
@@ -196,9 +211,14 @@ class Driver implements TaskDriver {
     if (failure === null) {
       step.apply(id, { type: "launched" });
     } else {
+      const { retries } = liveTaskOf(this.liveTasks, id);
       step.apply(id, { type: "launchFailed", reason: failure.reason, error: failure.message, nowMs: Date.now() });
-      if (failure.reason === "workspaceCapacity") this.blocked.set(id, "workspaceCapacity");
-      else warn(`the launch of the task ${id} failed (${failure.reason}). ${this.consequenceOfFailure(id)}`, failure);
+      if (failure.reason === "workspaceCapacity") {
+        this.block(id, "workspaceCapacity");
+      } else {
+        this.logger.emit("task.launch.failed", { task: id, reason: failure.reason, error: failure.message, retries });
+        this.emitScheduledRetry(id, failure.reason);
+      }
     }
     await this.checkOne(step, id);
   }
@@ -211,7 +231,7 @@ class Driver implements TaskDriver {
     for (const { name } of this.config.schedule) {
       const run = this.runs.get(name);
       if (!run?.end) continue;
-      if (run.end.error !== null) warn(`the scheduled job '${name}' ended with an error`, run.end.error);
+      if (run.end.error !== null) this.logger.emit("schedule.failed", { job: name, error: run.end.error });
       await this.stopSession(name, run, "the session ended");
       this.runtime.trackerTools.closeAndForgetRequestedStatus({ scheduledJob: name });
       this.teardownOutsideSteps(name, run.workspace);
@@ -230,14 +250,12 @@ class Driver implements TaskDriver {
       if (run?.end) await this.endSession(step, id, run, run.end.error);
       if (this.liveTasks.get(id)?.status === "failed") await this.reportFailure(step, id);
     } catch (error) {
-      warn(`cannot check the task ${id}. The next beat checks it again`, error);
+      this.logger.emit("task.check.failed", { task: id, error: messageOf(error) });
     }
   }
 
   private async endTakenTask(step: Step, id: TaskId, current: Task | null, run: Run | undefined): Promise<void> {
-    if (current === null) {
-      console.warn(`task driver: the tracker no longer has the task ${id}. The task driver stops the work on it. Its workspace stays.`);
-    }
+    if (current === null) this.logger.emit("task.lost", { task: id });
     const reason =
       current === null
         ? "the tracker does not have the task"
@@ -255,7 +273,7 @@ class Driver implements TaskDriver {
     this.runs.delete(id);
     this.runtime.trackerTools.closeAndForgetRequestedStatus({ task: id });
     step.apply(id, { type: "sessionErrored", error, nowMs: Date.now() });
-    warn(`the session ${run.session.sessionId} of the task ${id} ended with an error. ${this.consequenceOfFailure(id)}`, error);
+    this.emitScheduledRetry(id, "sessionErrored");
   }
 
   private async finishTask(step: Step, id: TaskId): Promise<void> {
@@ -270,7 +288,7 @@ class Driver implements TaskDriver {
       const current = await this.readTask(id);
       if (current !== null && this.isOwn(current)) await this.finishTask(step, id);
     } catch (error) {
-      warn(`cannot write the status of the task ${id}, whose session ended with no error. The task stays \`inProgress\`, and the next start runs one more session for it`, error);
+      this.logger.emit("task.check.failed", { task: id, error: messageOf(error) });
     }
   }
 
@@ -280,11 +298,13 @@ class Driver implements TaskDriver {
       `Factory stopped the work on this task after ${retries + 1} attempt(s). The last error: ${error}\n\n` +
       "Correct the cause. Then move the task to `ready`.";
     await this.tracker.updateTask(id, "needsInput", [newTaskUpdate(comment)]);
+    this.logger.emit("task.failed", { task: id, error: error ?? "" });
     this.close(step, id, { type: "failureReported" }, "needsInput");
   }
 
   private close(step: Step, id: TaskId, event: LiveTaskEvent, status: Status | null): void {
     step.apply(id, event);
+    this.logger.emit("task.closed", { task: id, status, reason: event.type });
     this.runtime.trackerTools.closeAndForgetRequestedStatus({ task: id });
     const workspace = this.workspaces.get(id);
     this.workspaces.delete(id);
@@ -379,7 +399,8 @@ class Driver implements TaskDriver {
   }
 
   private async stopSession(key: string, run: Run, reason: string): Promise<void> {
-    const refused = (error: unknown): void => warn(`cannot stop the session ${run.session.sessionId} of '${key}'`, error);
+    const refused = (error: unknown): void =>
+      this.logger.emit("session.stop.failed", { task: key, session: run.session.sessionId, error: messageOf(error) });
     if (run.end === null) await run.session.cancel(reason).catch(refused);
     await run.session.close().catch(refused);
     await run.stream;
@@ -390,7 +411,9 @@ class Driver implements TaskDriver {
     this.workspaceBeingRemoved.add(key);
     this.teardownsOneAtATime = this.teardownsOneAtATime
       .then(() => this.runtime.environment.teardown(workspace))
-      .catch((error: unknown) => warn(`cannot remove the workspace '${workspace.key}'. The workspace stays`, error))
+      .catch((error: unknown) =>
+        this.logger.emit("workspace.remove.failed", { task: key, workspace: workspace.key, error: messageOf(error) }),
+      )
       .then(() => void this.workspaceBeingRemoved.delete(key));
   }
 
@@ -413,7 +436,7 @@ class Driver implements TaskDriver {
           await settle(step, failure);
         }),
       )
-      .catch((error: unknown) => warn(`the step after the launch of '${key}' failed`, error));
+      .catch((error: unknown) => this.logger.emit("task.check.failed", { task: key, error: messageOf(error) }));
   }
 
   private async readTask(id: TaskId): Promise<Task | null> {
@@ -439,9 +462,11 @@ class Driver implements TaskDriver {
     return tasks + scheduled;
   }
 
-  private consequenceOfFailure(id: TaskId): string {
-    const { status, nextAttempt } = liveTaskOf(this.liveTasks, id);
-    return status === "awaitingRetry" ? `The next attempt is at ${nextAttempt}` : "The task moves to `needsInput`";
+  private emitScheduledRetry(id: TaskId, reason: string): void {
+    const { status, retries, nextAttempt } = liveTaskOf(this.liveTasks, id);
+    if (status === "awaitingRetry" && nextAttempt !== undefined) {
+      this.logger.emit("task.retry.scheduled", { task: id, reason, retries, nextAttempt });
+    }
   }
 }
 
@@ -526,10 +551,6 @@ function liveTaskOf(liveTasks: ReadonlyMap<TaskId, LiveTask>, id: TaskId): LiveT
 
 function stoppedDuringLaunch(workspace: Workspace): LaunchException {
   return new LaunchException("failed", `the factory stopped during the launch in the workspace '${workspace.key}'`);
-}
-
-function warn(consequence: string, cause: unknown): void {
-  console.warn(`task driver: ${consequence}. Cause: ${messageOf(cause)}`);
 }
 
 function messageOf(error: unknown): string {

@@ -5,6 +5,7 @@ import { makeProject, type Project } from "../../../tests/support/project.ts";
 import { openScreen, type Screen } from "../../../tests/support/screen.tsx";
 import { editTask, readTask, writeTask } from "../../../tests/support/tasks.ts";
 import { until } from "../../../tests/support/wait.ts";
+import { nullLogger } from "../../logger/index.ts";
 import { createFileTracker } from "../../tracker/obsidian/index.ts";
 import { terminalColumnsOf } from "../kit/text.ts";
 import { App } from "./app.tsx";
@@ -437,7 +438,7 @@ interface View extends Pick<Screen, "keys" | "close"> {
 }
 
 async function _open(width: number, height: number): Promise<View> {
-  const tracker = createFileTracker({ dir: project.trackerDir, idPrefix: "FAC" });
+  const tracker = createFileTracker({ dir: project.trackerDir, idPrefix: "FAC" }, nullLogger);
   let quits = 0;
   const screen = await openScreen(<App tracker={tracker} project={project.name} onQuit={() => quits++} />, { width, height });
   return {

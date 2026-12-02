@@ -5,6 +5,7 @@ import { makeProject, type Project } from "../../tests/support/project.ts";
 import { until } from "../../tests/support/wait.ts";
 import { createWorktreeEnvironment } from "../agent-runner/workspace/worktree.ts";
 import { loadConfig } from "../config/load.ts";
+import { nullLogger } from "../logger/index.ts";
 import { createOrchestrator } from "../orchestrator/orchestrator.ts";
 import { createTaskDriver } from "../orchestrator/task-driver.ts";
 import type { FactoryEventDto } from "../storage/dto.ts";
@@ -93,19 +94,19 @@ async function _makeFactory(name: string) {
   const made = await makeProject({ name, tasks: [], config: { slots: SLOTS, pollIntervalMs: 20, retryDelayMs: 20 } });
   project = made;
   const config = await loadConfig(made.projectDir, made.env);
-  const tracker = createFileTracker(config.tracker);
+  const tracker = createFileTracker(config.tracker, nullLogger);
   const store = createFileStore(config.stateDir);
   const fixture = makeFakeAgentRuntime({ root: join(made.root, "fixture-workspaces"), plan: () => "hang" });
   const environment = createWorktreeEnvironment({ env: made.env });
   await environment.setup({ workspace: config.workspace, harness: config.harness, agent: config.agent });
-  const taskDriver = createTaskDriver({ config, tracker, runtime: { ...fixture.runtime, environment }, store });
-  const orchestrator = createOrchestrator({ taskDriver, store });
+  const taskDriver = createTaskDriver({ config, tracker, runtime: { ...fixture.runtime, environment }, store, logger: nullLogger });
+  const orchestrator = createOrchestrator({ taskDriver, store, logger: nullLogger });
   const server = createProjectServer({ orchestrator, taskDriver, store, config });
   made.onClose(async () => {
     await orchestrator.stop();
     await taskDriver.shutdown();
   });
-  const listener = await serveProject(server, { stateDir: config.stateDir });
+  const listener = await serveProject(server, { stateDir: config.stateDir, logger: nullLogger });
   made.onClose(() => listener.close());
 
   return {

@@ -288,7 +288,7 @@ async function _serve(options: RigOptions) {
 }
 
 async function _listen(rig: Rig, server: ProjectServer): Promise<{ url: string; close(): Promise<void> }> {
-  const listener = await serveProject(server, { stateDir: rig.config.stateDir });
+  const listener = await serveProject(server, { stateDir: rig.config.stateDir, logger: rig.logger });
   rig.project.onClose(() => listener.close());
   return listener;
 }

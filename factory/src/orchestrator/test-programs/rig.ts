@@ -5,6 +5,8 @@ import { editTask } from "../../../tests/support/tasks.ts";
 import { startTrackerToolServer } from "../../agent-tools/index.ts";
 import { loadConfig } from "../../config/load.ts";
 import type { Config } from "../../config/types.ts";
+import { EVENTS } from "../../logger/events.ts";
+import { type EmittedRecord, memoryLogger } from "../../logger/index.ts";
 import type { FactoryEventDto, SessionEventDto } from "../../storage/dto.ts";
 import { createFileStore } from "../../storage/file-store.ts";
 import type { TaskHistoryStore } from "../../storage/store.ts";
@@ -22,13 +24,14 @@ export async function makeRig(options: RigOptions): Promise<Rig> {
   });
   for (const [file, text] of Object.entries(options.files ?? {})) await Bun.write(join(project.projectDir, file), text);
   const config = await loadConfig(project.projectDir, project.env);
-  const tracker = createFileTracker(config.tracker);
+  const logger = memoryLogger();
+  const tracker = createFileTracker(config.tracker, logger);
   const store = createFileStore(config.stateDir);
   const fixture = makeFakeAgentRuntime({ ...options.script, root: join(project.root, "fixture-workspaces") });
-  const trackerTools = options.trackerTools === "real" ? await startTrackerToolServer(tracker) : null;
+  const trackerTools = options.trackerTools === "real" ? await startTrackerToolServer(tracker, logger) : null;
   const runtime = trackerTools === null ? fixture.runtime : { ...fixture.runtime, trackerTools };
-  const taskDriver = createTaskDriver({ config, tracker, runtime, store });
-  const orchestrator = createOrchestrator({ taskDriver, store });
+  const taskDriver = createTaskDriver({ config, tracker, runtime, store, logger });
+  const orchestrator = createOrchestrator({ taskDriver, store, logger });
   project.onClose(async () => {
     await orchestrator.stop();
     await taskDriver.shutdown();
@@ -46,6 +49,8 @@ export async function makeRig(options: RigOptions): Promise<Rig> {
     config,
     tracker,
     store,
+    logger,
+    warnings: () => logger.records.filter(({ event }) => EVENTS[event].level === "warn" || EVENTS[event].level === "error"),
     fixture,
     taskDriver,
     orchestrator,
@@ -81,6 +86,9 @@ export interface Rig {
   config: Config;
   tracker: TrackerClient;
   store: TaskHistoryStore;
+  logger: ReturnType<typeof memoryLogger>;
+  /** Each record with the level `warn` or `error`, in the sequence of the calls. */
+  warnings(): EmittedRecord[];
   fixture: FakeAgentRuntime;
   taskDriver: TaskDriver;
   orchestrator: Orchestrator;

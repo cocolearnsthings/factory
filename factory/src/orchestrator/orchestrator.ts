@@ -1,11 +1,12 @@
+import type { Logger } from "../logger/types.ts";
 import type { OrchestratorActionDto } from "../storage/dto.ts";
 import type { TaskHistoryStore } from "../storage/store.ts";
 import { orchestratorEventDto } from "./dto.ts";
 import type { LoopState, Orchestrator, TaskDriver } from "./types.ts";
 
 /** The loop does not run until `start`. */
-export function createOrchestrator(deps: { taskDriver: TaskDriver; store: TaskHistoryStore }): Orchestrator {
-  const { taskDriver, store } = deps;
+export function createOrchestrator(deps: { taskDriver: TaskDriver; store: TaskHistoryStore; logger: Logger }): Orchestrator {
+  const { taskDriver, store, logger } = deps;
   let state: LoopState = "stopped";
   let timer: ReturnType<typeof setInterval> | null = null;
   let beatsInProgress: Promise<void> = Promise.resolve();
@@ -15,15 +16,20 @@ export function createOrchestrator(deps: { taskDriver: TaskDriver; store: TaskHi
   const beat = (): Promise<void> => {
     openBeats += 1;
     const result = beatsInProgress.then(async () => {
+      const stateOfTheBeat = state;
+      const startMs = performance.now();
+      let outcome: "ok" | "failed" = "failed";
       try {
-        if (state === "running") {
+        if (stateOfTheBeat === "running") {
           await taskDriver.run();
           await taskDriver.runSchedule();
-        } else if (state === "paused") {
+        } else if (stateOfTheBeat === "paused") {
           await taskDriver.check();
         }
+        outcome = "ok";
       } finally {
         openBeats -= 1;
+        logger.emit("loop.beat", { state: stateOfTheBeat, outcome, durationMs: Math.round(performance.now() - startMs) });
       }
     });
     beatsInProgress = result.catch(() => undefined);
@@ -31,8 +37,7 @@ export function createOrchestrator(deps: { taskDriver: TaskDriver; store: TaskHi
   };
   const beatInBackground = (): void => {
     beat().catch((error: unknown) => {
-      const cause = error instanceof Error ? error.message : String(error);
-      console.warn(`orchestrator: a beat failed. The loop continues, and the next beat tries again. Cause: ${cause}`);
+      logger.emit("loop.beat.failed", { error: error instanceof Error ? error.message : String(error) });
     });
   };
   const command = (change: () => Promise<void>): Promise<void> => {
@@ -40,8 +45,10 @@ export function createOrchestrator(deps: { taskDriver: TaskDriver; store: TaskHi
     lastCommand = result.catch(() => undefined);
     return result;
   };
-  const record = (action: OrchestratorActionDto): Promise<void> =>
-    store.append(orchestratorEventDto(taskDriver.config.project, action));
+  const record = async (action: OrchestratorActionDto): Promise<void> => {
+    await store.append(orchestratorEventDto(taskDriver.config.project, action));
+    logger.emit("loop.changed", { action: ACTION_OF[action] });
+  };
   const refuseStopped = (action: string): void => {
     if (state === "stopped") throw new Error(`cannot ${action} the polling loop: the loop is stopped. Call \`start\` first.`);
   };
@@ -100,3 +107,5 @@ export function createOrchestrator(deps: { taskDriver: TaskDriver; store: TaskHi
     },
   };
 }
+
+const ACTION_OF = { started: "start", stopped: "stop", paused: "pause", resumed: "resume" } as const satisfies Record<OrchestratorActionDto, string>;

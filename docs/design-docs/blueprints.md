@@ -69,7 +69,7 @@ sequenceDiagram
     C-->>M: Config with one agent spec and the workspace files
     M->>E: setup({ workspace, harness, agent })
     M->>M: createLauncher(environment, adapters, config.workspaceFiles)
-    M->>S: startTrackerToolServer(tracker)
+    M->>S: startTrackerToolServer(tracker, logger)
     M->>O: start
     loop each pollIntervalMs
         O->>O: taskDriver.run()

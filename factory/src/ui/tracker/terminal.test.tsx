@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { makeProject, PACKAGE_ROOT, type Project } from "../../../tests/support/project.ts";
 import { editTask, readTask } from "../../../tests/support/tasks.ts";
 import { Terminal } from "../../../tests/support/terminal.ts";
+import { nullLogger } from "../../logger/index.ts";
 import { createFileTracker } from "../../tracker/obsidian/index.ts";
 import type { Status } from "../../tracker/types.ts";
 import { terminalColumnsOf } from "../kit/text.ts";
@@ -103,7 +104,7 @@ test(
 );
 
 async function _writeImageTasks(dir: string): Promise<void> {
-  const tracker = createFileTracker({ dir, idPrefix: "FAC" });
+  const tracker = createFileTracker({ dir, idPrefix: "FAC" }, nullLogger);
   const tasks: [title: string, status: Status, dependsOn: string[]][] = [
     ["Dark theme", "inProgress", []],
     ["Mobile-friendly layout", "backlog", []],

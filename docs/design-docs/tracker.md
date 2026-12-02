@@ -74,7 +74,7 @@ that has no change. The task driver and the tracker tools use it.
 The file tracker is in `factory/src/tracker/obsidian/index.ts`:
 
 ```typescript
-export function createFileTracker(options: { dir: string; idPrefix: string }): TrackerClient;
+export function createFileTracker(options: { dir: string; idPrefix: string }, logger: Logger): TrackerClient;
 ```
 
 ### The task file

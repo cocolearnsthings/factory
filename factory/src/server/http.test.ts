@@ -98,7 +98,7 @@ describe("the listener and endpoint.json", () => {
     const starts = 300;
     let earlier: { close(): Promise<void> } | null = null;
     for (let start = 0; start < starts; start += 1) {
-      const served = await serveProject(server, { stateDir });
+      const served = await serveProject(server, { stateDir, logger: rig.logger });
       rig.project.onClose(() => served.close());
       if (start % 2 === 0) {
         await served.close();
@@ -126,7 +126,7 @@ describe("the listener and endpoint.json", () => {
     const served = spyOn(Bun, "serve");
     rig.project.onClose(() => served.mockRestore());
 
-    await expect(serveProject(server, { stateDir })).rejects.toThrow();
+    await expect(serveProject(server, { stateDir, logger: rig.logger })).rejects.toThrow();
 
     const listener = served.mock.results[0]?.value as { port: number };
     await expect(fetch(`http://127.0.0.1:${listener.port}/api/v1/tasks`)).rejects.toThrow();
@@ -252,6 +252,8 @@ describe("the token", () => {
       .map((entry) => join(entry.parentPath, entry.name));
     expect(stored.length).toBeGreaterThanOrEqual(2);
     for (const file of stored) expect(readFileSync(file, "utf8").includes(listener.token), file).toBe(false);
+    expect(rig.logger.records.some(({ event }) => event === "api.request.refused")).toBe(true);
+    expect(JSON.stringify(rig.logger.records)).not.toContain(listener.token);
     rig.project.pass();
   });
 });
@@ -539,6 +541,30 @@ describe("the answer of an error", () => {
     rig.project.pass();
   });
 
+  test("the log gets `api.request.failed` for an answer 500, `api.request.refused` for a refusal, and `api.request` for each request", async () => {
+    const { rig, listener } = await _serve({ name: "http-log-records", tasks: [] });
+
+    await listener.fetch("/api/v1/project/pause", { method: "POST" });
+    await listener.fetch("/api/v2/tasks");
+    await listener.fetch("/api/v1/tasks/FAC-1/feed", { method: "DELETE" });
+    await listener.fetch("/api/v1/tasks");
+
+    const pause = "POST /api/v1/project/pause";
+    const duration = { durationMs: expect.any(Number) };
+    expect(rig.logger.records.filter(({ event }) => event.startsWith("api."))).toEqual([
+      { event: "api.listening", fields: { url: listener.url } },
+      { event: "api.command", fields: { action: "pause" } },
+      { event: "api.request.failed", fields: { route: pause, error: "cannot pause the polling loop: the loop is stopped. Call `start` first." } },
+      { event: "api.request", fields: { route: pause, status: 500, ...duration } },
+      { event: "api.request.refused", fields: { route: "none", status: 404, kind: "not_found" } },
+      { event: "api.request", fields: { route: "none", status: 404, ...duration } },
+      { event: "api.request.refused", fields: { route: "none", status: 405, kind: "method_not_allowed" } },
+      { event: "api.request", fields: { route: "none", status: 405, ...duration } },
+      { event: "api.request", fields: { route: "GET /api/v1/tasks", status: 200, ...duration } },
+    ]);
+    rig.project.pass();
+  });
+
   test("a path of no route gives 404, and a different method on the path of a route gives 405 with the methods", async () => {
     const { rig, listener } = await _serve({ name: "http-error-404", tasks: [] });
 
@@ -814,7 +840,7 @@ async function _makeServer(options: RigOptions): Promise<{ rig: Rig; server: Pro
 
 async function _listen(rig: Rig, server: ProjectServer, idleTimeoutSeconds?: number): Promise<Listener> {
   const { stateDir } = rig.config;
-  const served = await serveProject(server, { stateDir }, idleTimeoutSeconds);
+  const served = await serveProject(server, { stateDir, logger: rig.logger }, idleTimeoutSeconds);
   rig.project.onClose(() => served.close());
   const token = readEndpoint(stateDir)?.token.reveal() ?? "";
   return {

@@ -169,7 +169,7 @@ export type RequestedStatus = 'needsInput' | 'done';
 | `envWithoutCoderCredential(processEnv: Readonly<Record<string, string \| undefined>>): Record<string, string>` | `factory/src/agent-runner/workspace/devbox/coder-env.ts` |
 | `coderEnvOf(coderUrl: string, processEnv: Readonly<Record<string, string \| undefined>>): CoderEnv` | `factory/src/agent-runner/workspace/devbox/coder-env.ts` |
 | `lines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string>` | `factory/src/agent-runner/harness/lines.ts` |
-| `startTrackerToolServer(tracker: TrackerClient): Promise<TrackerToolAccess & { stop(): Promise<void> }>`. `stop` ends the listener. | `factory/src/agent-tools/index.ts` |
+| `startTrackerToolServer(tracker: TrackerClient, logger: Logger): Promise<TrackerToolAccess & { stop(): Promise<void> }>`. `stop` ends the listener. | `factory/src/agent-tools/index.ts` |
 
 [tracker.md](tracker.md) has the tools that `TrackerToolAccess` opens.
 

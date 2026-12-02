@@ -74,7 +74,7 @@ async function runFactory(projectDir: string): Promise<void> {
   try {
     claimStateDir(config.stateDir, config.projectDir);
     const store = createFileStore(config.stateDir);
-    const tracker = createFileTracker(config.tracker);
+    const tracker = createFileTracker(config.tracker, logger);
     const env = envWithoutCoderCredential(process.env);
     const environment =
       config.workspace.type === "devbox"
@@ -82,13 +82,13 @@ async function runFactory(projectDir: string): Promise<void> {
         : createWorktreeEnvironment({ env });
     await environment.setup({ workspace: config.workspace, harness: config.harness, agent: config.agent });
     const launch = createLauncher(environment, { claude: claudeAdapter, codex: codexAdapter }, config.workspaceFiles);
-    const trackerTools = await startTrackerToolServer(tracker);
+    const trackerTools = await startTrackerToolServer(tracker, logger);
     started.push({ what: "the tracker tool server", end: trackerTools.stop });
 
-    const taskDriver = createTaskDriver({ config, tracker, runtime: { environment, launch, trackerTools }, store });
-    const orchestrator = createOrchestrator({ taskDriver, store });
+    const taskDriver = createTaskDriver({ config, tracker, runtime: { environment, launch, trackerTools }, store, logger });
+    const orchestrator = createOrchestrator({ taskDriver, store, logger });
     const server = createProjectServer({ orchestrator, taskDriver, store, config });
-    const listener = await serveProject(server, { stateDir: config.stateDir });
+    const listener = await serveProject(server, { stateDir: config.stateDir, logger });
     started.push({ what: "the HTTP listener", end: listener.close });
     started.push({ what: "the polling loop and its sessions", end: server.stopProject });
     await server.startProject();
@@ -160,12 +160,22 @@ async function failBeforeTheUiTakesTheScreen(server: Pick<ProjectServer, "listTa
 async function openTrackerUi(projectDir: string): Promise<void> {
   const config = await loadConfig(projectDir);
   requireTerminal();
-  await runTrackerUi(createFileTracker(config.tracker), { project: config.project });
+  const logger = loggerOf(config, { aUiHasTheTerminal: true });
+  try {
+    await runTrackerUi(createFileTracker(config.tracker, logger), { project: config.project });
+  } finally {
+    await logger.close();
+  }
 }
 
 async function serveMcp(projectDir: string): Promise<void> {
   const config = await loadConfig(projectDir);
-  await runMcpServer({ server: connectProject(config.stateDir), tracker: createFileTracker(config.tracker) });
+  const logger = loggerOf(config, { aUiHasTheTerminal: false });
+  try {
+    await runMcpServer({ server: connectProject(config.stateDir), tracker: createFileTracker(config.tracker, logger) });
+  } finally {
+    await logger.close();
+  }
 }
 
 function usage(): string {

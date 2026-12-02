@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { makeProject, type Project } from "../../../../tests/support/project.ts";
 import { startTrackerToolServer } from "../../../agent-tools/index.ts";
 import type { AgentSpec, McpHttpServer } from "../../../config/types.ts";
+import { nullLogger } from "../../../logger/index.ts";
 import { createFileTracker } from "../../../tracker/obsidian/index.ts";
 import { LaunchException } from "../../types.ts";
 import { startLocalProcess } from "../../workspace/local-process.ts";
@@ -156,7 +157,7 @@ describe("codex protocol: thread/start with the real `codex app-server`", () => 
     async () => {
       requireCodex();
       project = await makeProject({ name: "codex-tool-server", tasks: ["FAC-1"] });
-      const trackerTools = await startTrackerToolServer(createFileTracker({ dir: project.trackerDir, idPrefix: "FAC" }));
+      const trackerTools = await startTrackerToolServer(createFileTracker({ dir: project.trackerDir, idPrefix: "FAC" }, nullLogger), nullLogger);
       project.onClose(() => trackerTools.stop());
       const server = trackerTools.open({ task: "FAC-1" });
       const header = Object.keys(server.headers)[0]!;

@@ -3,6 +3,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { version } from "../../package.json";
 import type { RequestedStatus, TrackerToolSession } from "../agent-runner/types.ts";
+import type { Logger } from "../logger/types.ts";
 import { newTaskUpdate, readTaskThroughUpdateWithNoChange, type Status, type Task, type TrackerClient, TrackerError } from "../tracker/types.ts";
 
 export const TRACKER_TOOL_SERVER_NAME = "tracker";
@@ -18,6 +19,7 @@ export function trackerTools(
   session: TrackerToolSession,
   tracker: TrackerClient,
   recordStatusOfOwnTaskForSessionEnd: (taskId: string, status: RequestedStatus) => void,
+  logger: Logger,
 ): McpServer {
   const server = new McpServer({ name: TRACKER_TOOL_SERVER_NAME, version });
   const ownTask = "task" in session ? session.task : null;
@@ -44,7 +46,7 @@ export function trackerTools(
       },
     },
     ({ desc, ready, dependsOn }) =>
-      answer("create_task", session, async () => {
+      answer("create_task", session, logger, async () => {
         const task = await tracker.createTask(desc, ready, dependsOn);
         return `The new task has the id ${task.id} and the status ${task.status}.`;
       }),
@@ -76,7 +78,7 @@ export function trackerTools(
       },
     },
     ({ id, status, comment }) =>
-      answer("update_task", session, async () => {
+      answer("update_task", session, logger, async () => {
         if (status === undefined && comment === undefined) {
           throw new TrackerError("invalid", "the call has no `status` and no `comment`; give one of the two arguments, or both");
         }
@@ -128,14 +130,19 @@ function refuseStatusWhenAHumanMovedTheTask(task: Task): void {
   throw new TrackerError("invalid", `the task ${task.id} has the status '${task.status}'; an agent can change the status of a task only from 'inProgress'`);
 }
 
-async function answer(tool: string, session: TrackerToolSession, run: () => Promise<string>): Promise<CallToolResult> {
+async function answer(tool: string, session: TrackerToolSession, logger: Logger, run: () => Promise<string>): Promise<CallToolResult> {
   try {
     return { content: [{ type: "text", text: await run() }] };
   } catch (error) {
     if (error instanceof TrackerError) return toolError(`${error.kind}: ${error.message}`);
     // Do NOT rethrow: the MCP SDK gives the message of a thrown error to the agent, and the message can hold a path
     // of the machine.
-    console.error(`tracker tools: the tool ${tool} of ${nameOf(session)} failed with an error that is not a tracker error.`, error);
+    logger.emit("tools.call.failed", {
+      tool,
+      task: "task" in session ? session.task : null,
+      job: "scheduledJob" in session ? session.scheduledJob : null,
+      error: error instanceof Error ? (error.stack ?? error.message) : String(error),
+    });
     return toolError("internal: the factory process could not execute the tool; its log has the cause");
   }
 }

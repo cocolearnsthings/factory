@@ -16,6 +16,7 @@ import type {
 import { createWorktreeEnvironment } from "../../src/agent-runner/workspace/worktree.ts";
 import { startTrackerToolServer } from "../../src/agent-tools/index.ts";
 import type { Spec } from "../../src/config/types.ts";
+import { nullLogger } from "../../src/logger/index.ts";
 import { createFileTracker } from "../../src/tracker/obsidian/index.ts";
 import type { Task, TrackerClient } from "../../src/tracker/types.ts";
 import { FIXTURES_DIR, makeProject, type Project } from "../support/project.ts";
@@ -52,8 +53,8 @@ export async function makeRig(options: { name: string; tasks: readonly string[] 
     }
   }
   const project = await makeProject(options);
-  const tracker = createFileTracker({ dir: project.trackerDir, idPrefix: "FAC" });
-  const trackerTools = await startTrackerToolServer(tracker);
+  const tracker = createFileTracker({ dir: project.trackerDir, idPrefix: "FAC" }, nullLogger);
+  const trackerTools = await startTrackerToolServer(tracker, nullLogger);
   project.onClose(() => trackerTools.stop());
   const environment = createWorktreeEnvironment({ env: project.env });
   const launch = createLauncher(environment, { claude: claudeAdapter, codex: codexAdapter }, { blueprints: [], agents: [], skills: [] });

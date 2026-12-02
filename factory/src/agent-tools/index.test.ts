@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { parse } from "yaml";
 import type { RequestedStatus, TrackerToolAccess } from "../agent-runner/types.ts";
 import type { McpHttpServer } from "../config/types.ts";
+import { memoryLogger } from "../logger/index.ts";
 import { createFileTracker } from "../tracker/obsidian/index.ts";
 import { readTaskThroughUpdateWithNoChange, STATUSES, type Status, type Task, type TrackerClient } from "../tracker/types.ts";
 import { startTrackerToolServer } from "./index.ts";
@@ -419,8 +420,6 @@ describe("tracker errors", () => {
   });
 
   test("a task file that a human made not valid gives invalid with the field, and the file does not change", async () => {
-    const warn = spyOn(console, "warn").mockImplementation(() => {});
-    cleanups.push(() => warn.mockRestore());
     const rig = await _makeRig();
     const { task, client } = await _openTask(rig);
     const path = join(rig.dir, `${task.id}.md`);
@@ -438,8 +437,6 @@ describe("tracker errors", () => {
 
 describe("an error that is not a tracker error", () => {
   test("goes to the log of the factory process with the task and the tool, and the agent gets a fixed text", async () => {
-    const error = spyOn(console, "error").mockImplementation(() => {});
-    cleanups.push(() => error.mockRestore());
     const rig = await _makeRig();
     const { task, client } = await _openTask(rig);
     await rm(rig.dir, { recursive: true });
@@ -448,9 +445,12 @@ describe("an error that is not a tracker error", () => {
       const result = await _call(client, tool, args);
 
       expect(result).toEqual({ isError: true, text: "internal: the factory process could not execute the tool; its log has the cause" });
-      expect(error.mock.calls.at(-1)).toEqual([expect.stringContaining(`the tool ${tool} of the task ${task.id}`), expect.any(Error)]);
+      expect(rig.logger.records.at(-1)).toEqual({
+        event: "tools.call.failed",
+        fields: { tool, task: task.id, job: null, error: expect.stringContaining("ENOENT") },
+      });
     }
-    expect(error.mock.calls.length).toBe(2);
+    expect(rig.logger.records.filter(({ event }) => event === "tools.call.failed")).toHaveLength(2);
   });
 });
 
@@ -640,8 +640,10 @@ describe("the token of a task", () => {
     await rm(rig.dir, { recursive: true });
     seen.push((await _call(await _connect(rig.tools.open({ task: task.id })), "update_task", { comment: "A note." })).text);
     seen.push(logs.flatMap((log) => log.mock.calls.flat().map(String)).join("\n"));
+    seen.push(JSON.stringify(rig.logger.records));
 
-    expect(seen.length).toBe(10);
+    expect(rig.logger.records.length).toBeGreaterThan(0);
+    expect(seen.length).toBe(11);
     for (const text of seen) expect(text).not.toContain(token);
   });
 
@@ -686,15 +688,17 @@ interface Rig {
   dir: string;
   tracker: TrackerClient;
   tools: TrackerToolAccess & { stop(): Promise<void> };
+  logger: ReturnType<typeof memoryLogger>;
 }
 
 async function _makeRig(): Promise<Rig> {
   const dir = await mkdtemp(join(tmpdir(), "factory-agent-tools-"));
   cleanups.push(() => rm(dir, { recursive: true, force: true }));
-  const tracker = createFileTracker({ dir, idPrefix: "FAC" });
-  const tools = await startTrackerToolServer(tracker);
+  const logger = memoryLogger();
+  const tracker = createFileTracker({ dir, idPrefix: "FAC" }, logger);
+  const tools = await startTrackerToolServer(tracker, logger);
   cleanups.push(() => tools.stop());
-  return { dir, tracker, tools };
+  return { dir, tracker, tools, logger };
 }
 
 async function _openTask(rig: Rig): Promise<{ task: Task; entry: McpHttpServer; client: Client }> {

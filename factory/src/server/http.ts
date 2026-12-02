@@ -1,4 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { Logger } from "../logger/types.ts";
 import type { EventDto } from "../storage/dto.ts";
 import { type Endpoint, removeEndpoint, Secret, writeEndpoint } from "./endpoint.ts";
 import { EVENT_STREAM, eventStream } from "./event-stream.ts";
@@ -12,9 +13,10 @@ import type { FeedOptions, ProjectServer } from "./types.ts";
  */
 export async function serveProject(
   server: ProjectServer,
-  options: { stateDir: string },
+  options: { stateDir: string; logger: Logger },
   idleTimeoutSeconds = 10,
 ): Promise<{ url: string; close(): Promise<void> }> {
+  const { logger } = options;
   const token = randomBytes(32).toString("base64url");
   const refuseRequestWithoutToken = (request: Request): void => {
     const given = /^Bearer (.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
@@ -28,6 +30,11 @@ export async function serveProject(
   };
   const removeIdleLimitOfAuthorizedRequest = (request: Request): void => listener.timeout(request, 0);
   const bodyLimitWhileNoRouteReadsABody = 1024;
+  const answerOfError = (error: unknown, route: string): Response => {
+    if (error instanceof Refusal) logger.emit("api.request.refused", { route, status: error.status, kind: error.kind });
+    else logger.emit("api.request.failed", { route, error: error instanceof Error ? error.message : String(error) });
+    return errorAnswer(error);
+  };
 
   const listener = Bun.serve({
     hostname: LOOPBACK_ONLY,
@@ -35,27 +42,33 @@ export async function serveProject(
     development: false,
     idleTimeout: idleTimeoutSeconds,
     maxRequestBodySize: bodyLimitWhileNoRouteReadsABody,
-    error: errorAnswer,
+    error: (error) => answerOfError(error, NO_ROUTE),
 
     async fetch(request) {
+      const startMs = performance.now();
+      let routeName = NO_ROUTE;
+      let answer: Response;
       try {
         refuseDnsRebindingAndCrossSiteRequests(request);
         // Bun gives an address that is not a URL for a port above 65535 and for the method `CONNECT`.
         if (!URL.canParse(request.url)) throw new Refusal(400, "invalid", "the request has no valid address");
         refuseRequestWithoutToken(request);
         const { route, params } = findRoute(request.method, new URL(request.url).pathname);
+        routeName = `${route.method} ${route.path}`;
+        if (route.command !== undefined) logger.emit("api.command", { action: route.command });
         removeIdleLimitOfAuthorizedRequest(request);
         let isSilent = false;
         try {
-          const answer = await route.handle(server, request, ...params);
+          answer = await route.handle(server, request, ...params);
           isSilent = answer.headers.get("content-type") === EVENT_STREAM;
-          return answer;
         } finally {
           if (!isSilent) listener.timeout(request, idleTimeoutSeconds);
         }
       } catch (error) {
-        return errorAnswer(error);
+        answer = answerOfError(error, routeName);
       }
+      logger.emit("api.request", { route: routeName, status: answer.status, durationMs: Math.round(performance.now() - startMs) });
+      return answer;
     },
   });
 
@@ -67,6 +80,7 @@ export async function serveProject(
     await listener.stop(true);
     throw error;
   }
+  logger.emit("api.listening", { url });
 
   return {
     url,
@@ -81,10 +95,10 @@ export async function serveProject(
 }
 
 const ROUTES: readonly Route[] = [
-  { method: "POST", path: "/api/v1/project/start", handle: (server) => command(server.startProject()) },
-  { method: "POST", path: "/api/v1/project/stop", handle: (server) => command(server.stopProject()) },
-  { method: "POST", path: "/api/v1/project/pause", handle: (server) => command(server.pauseProject()) },
-  { method: "POST", path: "/api/v1/project/resume", handle: (server) => command(server.resumeProject()) },
+  { method: "POST", path: "/api/v1/project/start", command: "start", handle: (server) => command(server.startProject()) },
+  { method: "POST", path: "/api/v1/project/stop", command: "stop", handle: (server) => command(server.stopProject()) },
+  { method: "POST", path: "/api/v1/project/pause", command: "pause", handle: (server) => command(server.pauseProject()) },
+  { method: "POST", path: "/api/v1/project/resume", command: "resume", handle: (server) => command(server.resumeProject()) },
   { method: "GET", path: "/api/v1/project", handle: async (server) => json(200, { state: await server.getLoopState() }) },
   { method: "GET", path: "/api/v1/tasks", handle: async (server) => json(200, await server.listTasks()) },
   {
@@ -98,6 +112,7 @@ const ROUTES: readonly Route[] = [
 interface Route {
   method: "GET" | "POST";
   path: string;
+  command?: "start" | "stop" | "pause" | "resume";
   handle(server: ProjectServer, request: Request, ...params: string[]): Response | Promise<Response>;
 }
 
@@ -202,3 +217,5 @@ function equalInConstantTime(a: string, b: string): boolean {
 }
 
 const LOOPBACK_ONLY = "127.0.0.1";
+
+const NO_ROUTE = "none";

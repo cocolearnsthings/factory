@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { chmod, cp, link, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
+import { memoryLogger } from "../../logger/index.ts";
 import { newTaskUpdate, type Owner, STATUSES, type Status, type Task, type TaskUpdate, type TrackerClient } from "../types.ts";
 import { rewriteTaskFile } from "./disk.ts";
 import { LOCK_WAIT_MS, readFileIfPresent, withLockedFile } from "./files.ts";
@@ -45,7 +46,7 @@ describe("file tracker: the three methods", () => {
 
   test("createTask calls at the same time give a different id to each task", async () => {
     const { dir, tracker } = await _makeTracker();
-    const second = createFileTracker({ dir, idPrefix: "FAC" });
+    const second = createFileTracker({ dir, idPrefix: "FAC" }, logger);
 
     const tasks = await Promise.all(
       [1, 2, 3, 4, 5, 6, 7, 8].map((number) => (number % 2 === 0 ? tracker : second).createTask(`Task ${number}`, true, [])),
@@ -361,7 +362,7 @@ describe("file tracker: a human edits the files", () => {
 
     expect(tasks.map((task) => task.id)).toEqual(["FAC-1", "FAC-3", "FAC-4", "FAC-5"]);
     expect(warnings()).toEqual([
-      `file tracker: left a file out of the task list: task FAC-2 (file '${join(dir, "FAC-2.md")}'), field 'dependsOn': the value 12 is not a list`,
+      `task FAC-2 (file '${join(dir, "FAC-2.md")}'), field 'dependsOn': the value 12 is not a list`,
     ]);
   });
 
@@ -377,11 +378,11 @@ describe("file tracker: a human edits the files", () => {
     expect(tasks.map((task) => task.id)).toEqual(["FAC-1"]);
     expect(warnings().sort()).toEqual([
       expect.stringMatching(
-        /left a file out.*FAC-3\.md'\), field 'status': the value "doing" is not a status\. The valid values are: backlog, ready, inProgress, needsInput, done, cancelled\./,
+        /FAC-3\.md'\), field 'status': the value "doing" is not a status\. The valid values are: backlog, ready, inProgress, needsInput, done, cancelled\./,
       ),
-      expect.stringMatching(/left a file out.*empty\.md'\), field 'desc': the file has no text below the front matter/),
-      expect.stringMatching(/left a file out.*broken\.md'\), field 'front matter': it is not valid YAML/),
-      expect.stringMatching(/left a file out.*notes\.md'\), field 'front matter': the file must start with/),
+      expect.stringMatching(/empty\.md'\), field 'desc': the file has no text below the front matter/),
+      expect.stringMatching(/broken\.md'\), field 'front matter': it is not valid YAML/),
+      expect.stringMatching(/notes\.md'\), field 'front matter': the file must start with/),
     ]);
     await tracker.getTasks("ready");
     expect(warnings()).toHaveLength(8);
@@ -495,7 +496,6 @@ describe("file tracker: a human edits the files", () => {
 describe("file tracker: the updates heading", () => {
   test("a '## Updates' line in a code fence of the description does not start the updates", async () => {
     const { dir, tracker } = await _makeTracker();
-    _captureWarnings();
     const path = join(dir, "FAC-1.md");
     const desc =
       "Document the task file\n\nAdd this example to the README:\n\n```markdown\n## Updates\n\n### 2026-12-01T09:14:00.000Z u-4f2a\n\nQuestion: ...\n```\n\nThe end of the description.";
@@ -724,7 +724,6 @@ describe("file tracker: each edit changes only what it owns", () => {
     test(`${key}: each form of an empty value, with and without a YAML comment, with each line end`, async () => {
       for (const [form, end, lineEnd] of FORMS.flatMap((form) => ENDS.flatMap((end) => ["\n", "\r\n"].map((lineEnd) => [form, end, lineEnd] as const)))) {
         const { dir, tracker } = await _makeTracker();
-        _captureWarnings();
         const path = join(dir, "task.md");
         const fields: Record<string, string> = {
           id: "id: FAC-1",
@@ -976,7 +975,7 @@ describe("file tracker: creation", () => {
     const dir = await _makeDir();
     await writeFile(join(dir, "Tasks.base"), "views: []\n");
 
-    createFileTracker({ dir, idPrefix: "FAC" });
+    createFileTracker({ dir, idPrefix: "FAC" }, logger);
 
     expect(await readFile(join(dir, "Tasks.base"), "utf8")).toBe("views: []\n");
   });
@@ -985,7 +984,7 @@ describe("file tracker: creation", () => {
     const dir = await _makeDir();
     const failure = (options: { dir: string; idPrefix: string }): Error => {
       try {
-        createFileTracker(options);
+        createFileTracker(options, logger);
       } catch (error) {
         return error as Error;
       }
@@ -1030,14 +1029,16 @@ Question: which status codes count?
 `;
 
 const cleanups: Array<() => unknown> = [];
+let logger = memoryLogger();
 afterEach(async () => {
+  logger = memoryLogger();
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
 async function _makeTracker(fixtures: string[] = []): Promise<{ dir: string; tracker: TrackerClient }> {
   const dir = await _makeDir();
   for (const name of fixtures) await cp(join(FIXTURES, `${name}.md`), join(dir, `${name}.md`));
-  return { dir, tracker: createFileTracker({ dir, idPrefix: "FAC" }) };
+  return { dir, tracker: createFileTracker({ dir, idPrefix: "FAC" }, logger) };
 }
 
 async function _makeDir(): Promise<string> {
@@ -1111,9 +1112,9 @@ async function _readFrontMatter(path: string): Promise<Record<string, unknown>> 
 }
 
 function _captureWarnings(): () => string[] {
-  const warn = spyOn(console, "warn").mockImplementation(() => {});
-  cleanups.push(() => warn.mockRestore());
-  return () => warn.mock.calls.map((call) => String(call[0]));
+  const { records } = logger;
+  const from = records.length;
+  return () => records.slice(from).flatMap(({ event, fields }) => (event === "tracker.file.skipped" ? [String(fields.error)] : []));
 }
 
 async function _rejection(call: Promise<unknown>): Promise<Error> {

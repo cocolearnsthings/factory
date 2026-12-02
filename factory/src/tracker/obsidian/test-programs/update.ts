@@ -1,3 +1,4 @@
+import { nullLogger } from "../../../logger/index.ts";
 import type { Owner, Status, TaskUpdate } from "../../types.ts";
 import { createFileTracker } from "../index.ts";
 
@@ -7,7 +8,7 @@ if (dir === undefined || id === undefined || json === undefined) {
 }
 const { newStatus, updates, owner } = JSON.parse(json) as { newStatus?: Status; updates?: TaskUpdate[]; owner?: Owner | null };
 
-const tracker = createFileTracker({ dir, idPrefix: "FAC" });
+const tracker = createFileTracker({ dir, idPrefix: "FAC" }, nullLogger);
 console.log("ready");
 await Bun.stdin.text();
 const result = await tracker.updateTask(id, newStatus, updates, owner).then(

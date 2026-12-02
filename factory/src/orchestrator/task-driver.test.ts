@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
@@ -74,7 +74,6 @@ describe("the tracker status of a task", () => {
       config: { workspace: _worktreeWithSetupCommand(["sh", "-c", "echo ran >> set-up.txt"]) },
       script: { plan: (_key, attempt) => (attempt === 1 ? "failRun" : "hang") },
     });
-    _collectWarnings();
 
     await _beatUntil(rig, async () => (await rig.taskInfo("FAC-1")).live?.retries === 1 && rig.liveStatusOf("FAC-1") === "running", "the retry of FAC-1 runs");
 
@@ -204,7 +203,6 @@ describe("the end of a session", () => {
 
   test("a status that the agent asked for before its session failed does not go to the next attempt", async () => {
     const rig = await _makeRig({ name: "driver-agent-asks-then-fails", tasks: ["FAC-1"], script: { plan: () => "hang" }, trackerTools: "real" });
-    _collectWarnings();
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
 
     await _updateTaskAsAgent(rig, "FAC-1", { status: "needsInput" });
@@ -240,7 +238,6 @@ describe("a failure", () => {
         config: { retryDelayMs: 150 },
         script: { plan: (_key, attempt) => (attempt === 1 ? failure : "hang") },
       });
-      _collectWarnings();
 
       await rig.taskDriver.run();
       await until(() => rig.liveStatusOf("FAC-1") === "awaitingRetry", _limit("the task FAC-1 waits for a retry"));
@@ -270,7 +267,6 @@ describe("a failure", () => {
       tasks: ["FAC-1"],
       config: { retryDelayMs: 60_000, workspace: _worktreeWithSetupCommand(["sh", "-c", "echo 'no file ~/hello.env' >&2; exit 3"]) },
     });
-    _collectWarnings();
 
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "awaitingRetry", "the task FAC-1 waits for a retry");
 
@@ -291,7 +287,6 @@ describe("a failure", () => {
       config: { retryDelayMs: 60_000 },
       script: { plan: () => "failRun" },
     });
-    _collectWarnings();
 
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "awaitingRetry", "the task FAC-1 waits for a retry");
 
@@ -313,7 +308,6 @@ describe("a failure", () => {
       config: { maxRetries: 2, retryDelayMs: 5 },
       script: { plan: () => "failRun" },
     });
-    _collectWarnings();
 
     await _beatUntil(rig, async () => (await rig.statusOf("FAC-1")) === "needsInput", "the task FAC-1 is needsInput");
     await rig.taskDriver.run();
@@ -342,7 +336,6 @@ describe("a failure", () => {
       tasks: ["FAC-1"],
       script: { plan: (_key, attempt) => (attempt <= 2 ? "fullCapacity" : "hang") },
     });
-    const warnings = _collectWarnings();
 
     await rig.taskDriver.run();
     await until(async () => (await rig.taskInfo("FAC-1")).blockedReason === "workspaceCapacity", _limit("the task FAC-1 waits for a workspace"));
@@ -358,13 +351,12 @@ describe("a failure", () => {
     });
     expect(_statusesOf(await rig.factoryEvents(), "FAC-1")).toEqual(["claimed", "running"]);
     expect(rig.opsOf("FAC-1").filter((op) => op === "prepare")).toHaveLength(3);
-    expect(warnings).toEqual([]);
+    expect(rig.warnings()).toEqual([]);
     rig.project.pass();
   });
 
   test("missingHarness: the task moves to needsInput at once, with the name of the program in the update and no retry", async () => {
     const rig = await _makeRig({ name: "driver-missing-harness", tasks: ["FAC-1"], script: { plan: () => "missingHarness" } });
-    _collectWarnings();
 
     await rig.taskDriver.run();
     await until(async () => (await rig.statusOf("FAC-1")) === "needsInput", _limit("the task FAC-1 is needsInput"));
@@ -388,15 +380,39 @@ describe("a failure", () => {
       config: { retryDelayMs: 60_000 },
       script: { plan: (key) => (key === "FAC-1" ? "failLaunch" : "hang") },
     });
-    const warnings = _collectWarnings();
 
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-3") === "running", "the task FAC-3 is running");
 
     expect(rig.liveStatusOf("FAC-1")).toBe("awaitingRetry");
-    expect(warnings).toEqual([
-      expect.stringMatching(
-        /^task driver: the launch of the task FAC-1 failed \(failed\)\. The next attempt is at \S+Z\. Cause: fake agent runtime: cannot launch the harness in the workspace 'FAC-1'$/,
-      ),
+    expect(rig.warnings()).toEqual([
+      {
+        event: "task.launch.failed",
+        fields: { task: "FAC-1", reason: "failed", error: "fake agent runtime: cannot launch the harness in the workspace 'FAC-1'", retries: 0 },
+      },
+    ]);
+    rig.project.pass();
+  });
+
+  test("the log gets one record for the claim, the launch that failed, the retry, and the end of the task", async () => {
+    const rig = await _makeRig({
+      name: "driver-log-records",
+      tasks: ["FAC-1"],
+      config: { retryDelayMs: 5 },
+      script: { plan: (_key, attempt) => (attempt === 1 ? "failLaunch" : "finish") },
+    });
+
+    await _beatUntil(rig, async () => (await rig.statusOf("FAC-1")) === "done", "the task FAC-1 is done");
+
+    const error = "fake agent runtime: cannot launch the harness in the workspace 'FAC-1'";
+    expect(rig.logger.records.filter(({ event }) => event.startsWith("task."))).toEqual([
+      { event: "task.claimed", fields: { task: "FAC-1", freeSlots: rig.config.slots - 1 } },
+      { event: "task.launch.failed", fields: { task: "FAC-1", reason: "failed", error, retries: 0 } },
+      {
+        event: "task.retry.scheduled",
+        fields: { task: "FAC-1", reason: "failed", retries: 0, nextAttempt: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/) },
+      },
+      { event: "task.retry.started", fields: { task: "FAC-1", retries: 1 } },
+      { event: "task.closed", fields: { task: "FAC-1", status: "done", reason: "sessionFinished" } },
     ]);
     rig.project.pass();
   });
@@ -430,7 +446,6 @@ describe("the claim of a task", () => {
       config: { slots: 2, retryDelayMs: 60_000 },
       script: { plan: (key) => (key === "FAC-1" ? "failLaunch" : "hang") },
     });
-    _collectWarnings();
 
     await rig.taskDriver.run();
     expect([...rig.taskDriver.liveTasks.values()].map(({ task, status }) => [task.id, status])).toEqual([
@@ -531,13 +546,14 @@ describe("the claim of a task", () => {
   test("a task file that is not valid gets a warning that names the file and the field, and each other task gets its session", async () => {
     const rig = await _makeRig({ name: "driver-bad-task-file", tasks: ["FAC-1"], script: { plan: () => "hang" } });
     writeTask(rig.project, "FAC-9", "---\nid: FAC-9\nstatus: started\n---\nA task with a status that does not exist\n");
-    const warnings = _collectWarnings();
 
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
 
-    expect(warnings[0]).toStartWith(
-      `file tracker: left a file out of the task list: task FAC-9 (file '${join(rig.project.trackerDir, "FAC-9.md")}'), field 'status':`,
-    );
+    expect(rig.warnings()[0]).toEqual({
+      event: "tracker.file.skipped",
+      fields: { file: join(rig.project.trackerDir, "FAC-9.md"), error: expect.stringContaining("task FAC-9 (file ") },
+    });
+    expect(rig.warnings()[0]?.fields.error).toContain("field 'status':");
     expect((await rig.taskDriver.listTasks()).map(({ task }) => task.id)).toEqual(["FAC-1"]);
     rig.project.pass();
   });
@@ -554,7 +570,6 @@ describe("a fault of the tracker or of the workspace environment", () => {
     });
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
     rig.move("FAC-1", "cancelled");
-    const warnings = _collectWarnings();
 
     chmodSync(rig.project.trackerDir, 0o000);
     try {
@@ -565,9 +580,9 @@ describe("a fault of the tracker or of the workspace environment", () => {
 
     expect(rig.liveStatusOf("FAC-1")).toBe("running");
     expect(rig.opsOf("FAC-1")).not.toContain("cancel");
-    expect(warnings.map((warning) => warning.split(". Cause: ")[0])).toEqual([
-      "task driver: cannot check the task FAC-1. The next beat checks it again",
-      "task driver: cannot read the `ready` tasks. No task gets a claim before the next beat",
+    expect(rig.warnings().map(({ event, fields }) => [event, fields.task])).toEqual([
+      ["task.check.failed", "FAC-1"],
+      ["tracker.read.failed", undefined],
     ]);
 
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-3") === "running", "the task FAC-3 is running");
@@ -581,15 +596,14 @@ describe("a fault of the tracker or of the workspace environment", () => {
     const rig = await _makeRig({ name: "driver-bad-file-in-session", tasks: ["FAC-1"], script: { plan: () => "hang" } });
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
     const valid = readTask(rig.project, "FAC-1").text;
-    const warnings = _collectWarnings();
 
     writeTask(rig.project, "FAC-1", valid.replace("status: inProgress", "status: started"));
     await rig.taskDriver.run();
 
     expect(rig.liveStatusOf("FAC-1")).toBe("running");
     expect(rig.opsOf("FAC-1")).not.toContain("cancel");
-    expect(warnings.filter((warning) => warning.startsWith("task driver: "))).toEqual([
-      expect.stringMatching(/^task driver: cannot check the task FAC-1\. The next beat checks it again\. Cause: .*field 'status'/),
+    expect(rig.warnings().filter(({ event }) => event.startsWith("task."))).toEqual([
+      { event: "task.check.failed", fields: { task: "FAC-1", error: expect.stringContaining("field 'status'") } },
     ]);
 
     writeTask(rig.project, "FAC-1", valid);
@@ -601,7 +615,6 @@ describe("a fault of the tracker or of the workspace environment", () => {
   test("stops the session when the tracker no longer has its task, with a warning, and the workspace stays", async () => {
     const rig = await _makeRig({ name: "driver-task-gone", tasks: ["FAC-1"], script: { plan: () => "hang" } });
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
-    const warnings = _collectWarnings();
 
     rmSync(join(rig.project.trackerDir, "FAC-1.md"));
     await rig.taskDriver.run();
@@ -611,9 +624,7 @@ describe("a fault of the tracker or of the workspace environment", () => {
     expect(rig.taskDriver.liveTasks.size).toBe(0);
     expect(rig.taskDriver.sessions.size).toBe(0);
     expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(true);
-    expect(warnings).toEqual([
-      "task driver: the tracker no longer has the task FAC-1. The task driver stops the work on it. Its workspace stays.",
-    ]);
+    expect(rig.warnings()).toEqual([{ event: "task.lost", fields: { task: "FAC-1" } }]);
     rig.project.pass();
   });
 
@@ -625,15 +636,14 @@ describe("a fault of the tracker or of the workspace environment", () => {
       () => rig.liveStatusOf("FAC-1") === "running" && rig.liveStatusOf("FAC-3") === "running",
       "the tasks FAC-1 and FAC-3 are running",
     );
-    const warnings = _collectWarnings();
 
     const allowRemovals = _refuseRemovalsBelow(rig, rig.fixture.root);
     rig.move("FAC-1", "cancelled");
-    await _beatUntil(rig, () => warnings.length > 0, "the task driver gives a warning");
+    await _beatUntil(rig, () => rig.warnings().length > 0, "the task driver gives a warning");
     allowRemovals();
 
-    expect(warnings).toEqual([
-      expect.stringMatching(/^task driver: cannot remove the workspace 'FAC-1'\. The workspace stays\. Cause: .*EACCES/),
+    expect(rig.warnings()).toEqual([
+      { event: "workspace.remove.failed", fields: { task: "FAC-1", workspace: "FAC-1", error: expect.stringContaining("EACCES") } },
     ]);
     expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(true);
     rig.fixture.finish("FAC-3");
@@ -730,7 +740,6 @@ describe("the stored events", () => {
       config: { retryDelayMs: 5 },
       script: { plan: (_key, attempt) => (attempt === 1 ? "failRun" : "hang") },
     });
-    _collectWarnings();
 
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running" && rig.taskDriver.liveTasks.get("FAC-1")?.retries === 1, "the retry runs");
     await until(async () => (await rig.taskInfo("FAC-1")).session?.turns === 2, _limit("the second session completed its turn"));
@@ -763,7 +772,7 @@ describe("recover and shutdown", () => {
     expect(await Promise.all(["FAC-1", "FAC-3", "FAC-4"].map(rig.statusOf))).toEqual(["inProgress", "inProgress", "inProgress"]);
 
     const fixture = makeFakeAgentRuntime({ root: rig.fixture.root, plan: () => "hang" });
-    const taskDriver = createTaskDriver({ config: rig.config, tracker: rig.tracker, runtime: fixture.runtime, store: rig.store });
+    const taskDriver = createTaskDriver({ config: rig.config, tracker: rig.tracker, runtime: fixture.runtime, store: rig.store, logger: rig.logger });
     rig.project.onClose(() => taskDriver.shutdown());
     await taskDriver.recover();
 
@@ -953,7 +962,6 @@ describe("events in a random order", () => {
       config: { slots, maxRetries: 1000, retryDelayMs: 1, pollIntervalMs: 5 },
       script: { plan: () => "hang" },
     });
-    _collectWarnings();
     const ids = ["FAC-1", "FAC-3", "FAC-4", "FAC-5"];
     for (let extra = 0; extra < 2; extra += 1) ids.push((await rig.tracker.createTask("One more task", true, [])).id);
     await rig.orchestrator.start(rig.config);
@@ -1090,14 +1098,6 @@ function _hangFirstSessionOf(workspaceKey: string) {
 
 function _worktreeWithSetupCommand(setupCommand: string[]): Record<string, unknown> {
   return { type: "worktree", repo: ".", baseBranch: "main", setupCommand };
-}
-
-function _collectWarnings(): string[] {
-  const warnings: string[] = [];
-  spyOn(console, "warn").mockImplementation((message: unknown) => {
-    warnings.push(String(message));
-  });
-  return warnings;
 }
 
 function _refuseRoot(): void {

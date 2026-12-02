@@ -5,6 +5,7 @@ import type { Config } from "../factory/src/config/types.ts";
 import { connectProject } from "../factory/src/server/client.ts";
 import type { ProjectServer } from "../factory/src/server/types.ts";
 import type { FactoryEventDto, SessionEventDto } from "../factory/src/storage/dto.ts";
+import { nullLogger } from "../factory/src/logger/index.ts";
 import { createFileStore } from "../factory/src/storage/file-store.ts";
 import type { TaskHistoryStore } from "../factory/src/storage/store.ts";
 import { createFileTracker } from "../factory/src/tracker/obsidian/index.ts";
@@ -462,7 +463,7 @@ class DemoProject {
   private readonly store: TaskHistoryStore;
 
   constructor(readonly config: Config) {
-    this.tracker = createFileTracker(config.tracker);
+    this.tracker = createFileTracker(config.tracker, nullLogger);
     this.store = createFileStore(config.stateDir);
     this.client = connectProject(config.stateDir);
   }
