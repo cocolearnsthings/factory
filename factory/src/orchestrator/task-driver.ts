@@ -116,7 +116,7 @@ class Driver implements TaskDriver {
       await Promise.all(
         [...this.runs].map(async ([key, run]) => {
           await this.stopSession(key, run, "the factory stops");
-          if (this.isScheduled(key)) this.teardownOutsideSteps(key, `schedule-${key}`);
+          if (this.isScheduled(key)) this.teardownOutsideSteps(key, workspaceKeyOfScheduleEntry(key));
           else if (run.end?.error === null) await this.finishStoppedTask(step, key);
         }),
       );
@@ -204,7 +204,7 @@ class Driver implements TaskDriver {
   }
 
   private async launchScheduled(entry: ScheduleEntry, shutdown: AbortSignal): Promise<void> {
-    const workspace = await this.prepare(`schedule-${entry.name}`, shutdown);
+    const workspace = await this.prepare(workspaceKeyOfScheduleEntry(entry.name), shutdown);
     const tools = [...this.config.agent.tools, this.runtime.trackerTools.open({ scheduledJob: entry.name })];
     const agent = { ...this.config.agent, promptFile: entry.promptFile, tools };
     const spec = { workspace: this.config.workspace, harness: this.config.harness, agent };
@@ -233,7 +233,7 @@ class Driver implements TaskDriver {
       if (run.end.error !== null) warn(`the scheduled job '${name}' ended with an error`, run.end.error);
       await this.stopSession(name, run, "the session ended");
       this.runtime.trackerTools.closeAndForgetRequestedStatus({ scheduledJob: name });
-      this.teardownOutsideSteps(name, `schedule-${name}`);
+      this.teardownOutsideSteps(name, workspaceKeyOfScheduleEntry(name));
     }
   }
 
@@ -545,6 +545,10 @@ function liveTaskOf(liveTasks: ReadonlyMap<TaskId, LiveTask>, id: TaskId): LiveT
   const liveTask = liveTasks.get(id);
   if (liveTask === undefined) throw new Error(`the task ${id} is not a live task. The live tasks are: ${[...liveTasks.keys()].join(", ")}`);
   return liveTask;
+}
+
+function workspaceKeyOfScheduleEntry(name: ScheduleEntryName): string {
+  return `schedule-${name}`;
 }
 
 function stoppedDuringLaunch(workspace: Workspace): LaunchException {
