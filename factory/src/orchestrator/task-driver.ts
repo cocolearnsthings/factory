@@ -33,7 +33,7 @@ class Driver implements TaskDriver {
   private readonly workspaceBeingRemoved = new Set<TaskId | ScheduleEntryName>();
   private readonly endedTasksWithTeardown = new Set<TaskId>();
   private readonly blocked = new Map<TaskId, BlockedReason>();
-  private readonly sessionInfos = new Map<TaskId | ScheduleEntryName, SessionInfo>();
+  private readonly sessionInfos = new Map<TaskId, SessionInfo>();
   private readonly scheduledJobs: { entry: ScheduleEntry; nextStartMs: number }[];
   private teardownsOneAtATime: Promise<void> = Promise.resolve();
 
@@ -354,7 +354,7 @@ class Driver implements TaskDriver {
       harness,
     };
     const info = withNewSession(this.sessionInfos.get(key), { sessionId: session.sessionId, harness, model });
-    this.sessionInfos.set(key, info);
+    this.recordSessionInfoOfTask(key, info);
     const run: Run = {
       workspace,
       session,
@@ -383,7 +383,7 @@ class Driver implements TaskDriver {
               continue;
           }
           info = withEvent(info, event);
-          this.sessionInfos.set(key, info);
+          this.recordSessionInfoOfTask(key, info);
           await this.store.append(sessionEventDto(facts, event));
           if ("agent" in event) {
             if (event.type === "agentStarted") modelOfAgent.set(event.agent, event.model);
@@ -397,6 +397,10 @@ class Driver implements TaskDriver {
       end = { error: `cannot read or store the events of the session ${facts.sessionId}: ${messageOf(error)}` };
     }
     return end;
+  }
+
+  private recordSessionInfoOfTask(key: TaskId | ScheduleEntryName, info: SessionInfo): void {
+    if (!this.isScheduled(key)) this.sessionInfos.set(key, info);
   }
 
   private async stopSession(key: string, run: Run, reason: string): Promise<void> {
