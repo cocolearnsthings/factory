@@ -46,7 +46,7 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     const now = await read($, view)
 
     if (now.kind === 'connecting') {
@@ -65,6 +65,12 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         <Text>loop {now.loop}</Text>
+        {now.loop === 'running' && (
+          <Button key="pause" label="Pause" onPress={() => command($, 'pause')} />
+        )}
+        {now.loop === 'paused' && (
+          <Button key="resume" label="Resume" onPress={() => command($, 'resume')} />
+        )}
         <Text bold>Running sessions {now.running.length}</Text>
         {now.running.map(session => (
           <Box flexDirection="column">
@@ -118,6 +124,18 @@ async function poll($: EngineInterface): Promise<void> {
       ? `factory: ${next.running.length} running, ${next.counts.needsInput ?? 0} needsInput`
       : 'factory: no process',
   )
+}
+
+async function command(
+  $: EngineInterface,
+  name: 'pause' | 'resume',
+): Promise<void> {
+  try {
+    await request($, await endpoint($), 'POST', `/api/v1/project/${name}`)
+  } catch (error) {
+    $.ui.toast(`factory ${name}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+  await poll($)
 }
 
 async function currentView($: EngineInterface): Promise<FactoryView> {

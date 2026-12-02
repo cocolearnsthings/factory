@@ -86,12 +86,58 @@ test('the pane shows the second answer after the clock advances', async ($, on) 
   await ui.unmount()
 })
 
+for (const [command, before, after] of [
+  ['pause', 'running', 'paused'],
+  ['resume', 'paused', 'running'],
+] as const) {
+  test(`a press on the ${command} button sends the command with the token, and the token stays out of each output`, async ($, on) => {
+    const clock = mock.clock(on)
+    const factory = _makeFactory(on, { loop: before, tasks: TASKS })
+    const stored: unknown[] = []
+    on('state.set', (_, e, next) => {
+      stored.push(e.value)
+
+      return next(e)
+    })
+    await $.session.start(SESSION)
+    await clock.settle()
+
+    for (const surface of SURFACES) {
+      factory.world.loop = before
+      await clock.advance(2000)
+      const ui = await $.ui.mount({ ...PANE, surface })
+
+      await ui.press({ key: command })
+
+      expect(factory.requests.at(-3)).toEqual({
+        method: 'POST',
+        url: `${URL}/api/v1/project/${command}`,
+        authorization: `Bearer ${TOKEN}`,
+      })
+      expect(await ui.find({ type: 'Text', text: `loop ${after}` })).toBeDefined()
+      expect(await ui.find({ key: command })).toBeUndefined()
+      expect(JSON.stringify(await ui.drawn())).not.toContain(TOKEN)
+      await ui.unmount()
+    }
+    expect(JSON.stringify(stored)).toContain(`"loop":"${after}"`)
+    expect(JSON.stringify(stored)).not.toContain(TOKEN)
+    expect(JSON.stringify(factory.statuses)).not.toContain(TOKEN)
+    expect(JSON.stringify(factory.toasts)).not.toContain(TOKEN)
+  })
+}
+
 type World = { loop: string; tasks: readonly object[] }
 
 /** Stands for the engine and for a factory process that answers at `URL` with `TOKEN`. */
 function _makeFactory(on: On, world: World) {
   const requests: { method: string; url: string; authorization: string | undefined }[] = []
   const statuses: (string | undefined)[] = []
+  const toasts: string[] = []
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+
+    return { value: undefined }
+  })
   on('command.register', () => ({ value: { command: 'factory' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -117,8 +163,12 @@ function _makeFactory(on: On, world: World) {
   on('http.fetch', (_, e) => {
     const method = e.init?.method ?? 'GET'
     requests.push({ method, url: e.url, authorization: e.init?.headers?.Authorization })
-    const body =
-      e.url === `${URL}/api/v1/project` ? { state: world.loop } : e.url === `${URL}/api/v1/tasks` ? world.tasks : null
+    if (method === 'POST' && e.url === `${URL}/api/v1/project/pause`) world.loop = 'paused'
+    if (method === 'POST' && e.url === `${URL}/api/v1/project/resume`) world.loop = 'running'
+    const isCommand = method === 'POST' && e.url.startsWith(`${URL}/api/v1/project/`)
+    const body = isCommand
+      ? {}
+      : e.url === `${URL}/api/v1/project` ? { state: world.loop } : e.url === `${URL}/api/v1/tasks` ? world.tasks : null
 
     return {
       value: {
@@ -130,5 +180,5 @@ function _makeFactory(on: On, world: World) {
     }
   })
 
-  return { world, requests, statuses }
+  return { world, requests, statuses, toasts }
 }
