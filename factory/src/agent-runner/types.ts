@@ -46,8 +46,8 @@ export interface WorkspaceEnvironment {
   /** Creates the workspace of the key, or gives the one that exists. */
   prepare(key: string, spec: WorkspaceSpec): Promise<Workspace>;
   exec(workspace: Workspace, launcher: Command): Promise<Connection>;
-  /** A workspace that does not exist is not an error. */
-  teardown(workspace: Workspace): Promise<void>;
+  /** Removes the workspace of the key. A key with no workspace is not an error. */
+  teardown(key: string, spec: WorkspaceSpec): Promise<void>;
 }
 
 export interface Prompt { text: string }

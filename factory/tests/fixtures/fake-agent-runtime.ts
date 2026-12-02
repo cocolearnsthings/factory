@@ -112,9 +112,10 @@ export function makeFakeAgentRuntime(script: FixtureScript = {}): FakeAgentRunti
         return startLocalProcess(command);
       },
 
-      async teardown(workspace) {
-        calls.push({ op: "teardown", key: workspace.key });
-        await rm(workspace.workingDir, { recursive: true, force: true });
+      async teardown(text) {
+        const key = workspaceKey(text);
+        calls.push({ op: "teardown", key });
+        await rm(join(root, key), { recursive: true, force: true });
       },
     },
 

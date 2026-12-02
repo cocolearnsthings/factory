@@ -175,7 +175,7 @@ describe("prepare", () => {
       const keys = ["FAC-1", "FAC-2", "FAC-3", "FAC-4"];
 
       const results = await Promise.allSettled([
-        ...old.map((workspace) => environment.teardown(workspace)),
+        ...old.map((workspace) => environment.teardown(workspace.key, workspaceSpec)),
         ...keys.map((key) => environment.prepare(key, workspaceSpec)),
       ]);
 
@@ -234,7 +234,7 @@ describe("prepare", () => {
     _git(first.workingDir, ["add", "result.txt"]);
     _commit(first.workingDir, "work of the agent");
     const commit = _gitOutput(first.workingDir, ["rev-parse", "HEAD"]);
-    await environment.teardown(first);
+    await environment.teardown("FAC-1", workspaceSpec);
 
     const second = await environment.prepare("FAC-1", workspaceSpec);
 
@@ -504,21 +504,20 @@ describe("teardown", () => {
     const workspace = await environment.prepare("FAC-1", workspaceSpec);
     await writeFile(join(workspace.workingDir, "not-committed"), "work of the agent");
 
-    await environment.teardown(workspace);
+    await environment.teardown("FAC-1", workspaceSpec);
 
     expect(await readdir(root)).toEqual([]);
     expect(await readdir(join(repo, ".git", "worktrees")).catch(() => [])).toEqual([]);
     expect(_branchExists(repo, "factory/FAC-1")).toBe(true);
   });
 
-  test("teardown of a workspace that does not exist is not an error", async () => {
+  test("teardown for a key with no worktree gives no error", async () => {
     const { environment, repo, root, workspaceSpec } = await _makeProject();
-    const workspace = await environment.prepare("FAC-1", workspaceSpec);
-    const neverPrepared = { ...workspace, key: "FAC-2", branch: "factory/FAC-2", workingDir: absolutePath(join(root, "FAC-2")) };
+    await environment.prepare("FAC-1", workspaceSpec);
 
-    await environment.teardown(workspace);
-    await environment.teardown(workspace);
-    await environment.teardown(neverPrepared);
+    await environment.teardown("FAC-1", workspaceSpec);
+    await environment.teardown("FAC-1", workspaceSpec);
+    await environment.teardown("FAC-2", workspaceSpec);
 
     expect(await readdir(root)).toEqual([]);
     expect(_branchExists(repo, "factory/FAC-1")).toBe(true);
@@ -529,7 +528,7 @@ describe("teardown", () => {
     const workspace = await environment.prepare("FAC-1", workspaceSpec);
     await rm(workspace.workingDir, { recursive: true });
 
-    await environment.teardown(workspace);
+    await environment.teardown("FAC-1", workspaceSpec);
 
     expect(await readdir(join(repo, ".git", "worktrees")).catch(() => [])).toEqual([]);
     expect(_branchExists(repo, "factory/FAC-1")).toBe(true);
@@ -541,7 +540,7 @@ describe("teardown", () => {
     _git(workspace.workingDir, ["checkout", "--quiet", "--detach"]);
     _git(repo, ["branch", "--quiet", "-D", "factory/FAC-1"]);
 
-    await environment.teardown(workspace);
+    await environment.teardown("FAC-1", workspaceSpec);
 
     expect(existsSync(workspace.workingDir)).toBe(false);
   });
@@ -551,7 +550,7 @@ describe("teardown", () => {
     const workspace = await environment.prepare("FAC-1", workspaceSpec);
     _git(repo, ["worktree", "lock", workspace.workingDir]);
 
-    await environment.teardown(workspace);
+    await environment.teardown("FAC-1", workspaceSpec);
 
     expect(existsSync(workspace.workingDir)).toBe(false);
     expect(_branchExists(repo, "factory/FAC-1")).toBe(true);
@@ -563,8 +562,8 @@ describe("teardown", () => {
     const afterRestart = createWorktreeEnvironment({ env: ENV });
     await afterRestart.setup(spec);
 
-    await afterRestart.teardown(workspace);
-    await afterRestart.teardown(workspace);
+    await afterRestart.teardown("FAC-1", workspaceSpec);
+    await afterRestart.teardown("FAC-1", workspaceSpec);
 
     expect(existsSync(workspace.workingDir)).toBe(false);
     expect(await readdir(join(repo, ".git", "worktrees")).catch(() => [])).toEqual([]);
@@ -574,7 +573,7 @@ describe("teardown", () => {
     const { environment, workspaceSpec } = await _makeProject();
     const workspace = await environment.prepare("FAC-1", workspaceSpec);
 
-    const error = await _rejection(createWorktreeEnvironment({ env: ENV }).teardown(workspace));
+    const error = await _rejection(createWorktreeEnvironment({ env: ENV }).teardown("FAC-1", workspaceSpec));
 
     expect(error.reason).toBe("failed");
     expect(error.message).toContain("setup");
@@ -583,14 +582,13 @@ describe("teardown", () => {
 
   test("teardown keeps a directory at the path of the key that is not a worktree", async () => {
     const { environment, root, workspaceSpec } = await _makeProject();
-    const workspace = await environment.prepare("FAC-1", workspaceSpec);
-    const notAWorktree = { ...workspace, key: "FAC-2", branch: "factory/FAC-2", workingDir: absolutePath(join(root, "FAC-2")) };
-    await mkdir(notAWorktree.workingDir);
-    await writeFile(join(notAWorktree.workingDir, "of-a-human"), "kept");
+    const notAWorktree = join(root, "FAC-2");
+    await mkdir(notAWorktree);
+    await writeFile(join(notAWorktree, "of-a-human"), "kept");
 
-    await environment.teardown(notAWorktree);
+    await environment.teardown("FAC-2", workspaceSpec);
 
-    expect(await readFile(join(notAWorktree.workingDir, "of-a-human"), "utf8")).toBe("kept");
+    expect(await readFile(join(notAWorktree, "of-a-human"), "utf8")).toBe("kept");
   });
 
   test("teardown fails for a symbolic link in the place of the worktree, names the path, and removes nothing", async () => {
@@ -602,7 +600,7 @@ describe("teardown", () => {
     await rm(workspace.workingDir, { recursive: true });
     await symlink(ofUser, workspace.workingDir);
 
-    const error = await _rejection(environment.teardown(workspace));
+    const error = await _rejection(environment.teardown("FAC-1", workspaceSpec));
 
     expect(error.reason).toBe("failed");
     expect(error.message).toContain(`'${workspace.workingDir}'`);
@@ -620,7 +618,7 @@ describe("teardown", () => {
     const workspace = await environment.prepare("FAC-1", workspaceSpec);
     await rm(workspace.workingDir, { recursive: true });
     await environment.prepare("FAC-1", workspaceSpec);
-    await environment.teardown(workspace);
+    await environment.teardown("FAC-1", workspaceSpec);
 
     await rename(`${ofUser}-away`, ofUser);
     expect(_gitStatus(ofUser, ["rev-parse", "--verify", "--quiet", "HEAD"])).toBe(0);

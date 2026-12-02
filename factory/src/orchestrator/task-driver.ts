@@ -114,7 +114,7 @@ class Driver implements TaskDriver {
       await Promise.all(
         [...this.runs].map(async ([key, run]) => {
           await this.stopSession(key, run, "the factory stops");
-          if (this.isScheduled(key)) this.teardownOutsideSteps(key, run.workspace);
+          if (this.isScheduled(key)) this.teardownOutsideSteps(key, `schedule-${key}`);
           else if (run.end?.error === null) await this.finishStoppedTask(step, key);
         }),
       );
@@ -214,7 +214,7 @@ class Driver implements TaskDriver {
       if (run.end.error !== null) warn(`the scheduled job '${name}' ended with an error`, run.end.error);
       await this.stopSession(name, run, "the session ended");
       this.runtime.trackerTools.closeAndForgetRequestedStatus({ scheduledJob: name });
-      this.teardownOutsideSteps(name, run.workspace);
+      this.teardownOutsideSteps(name, `schedule-${name}`);
     }
   }
 
@@ -289,7 +289,7 @@ class Driver implements TaskDriver {
     const workspace = this.workspaces.get(id);
     this.workspaces.delete(id);
     this.blocked.delete(id);
-    if (workspace && (status === "done" || status === "cancelled")) this.teardownOutsideSteps(id, workspace);
+    if (workspace && (status === "done" || status === "cancelled")) this.teardownOutsideSteps(id, id);
   }
 
   private async prepare(key: string, shutdown: AbortSignal): Promise<Workspace> {
@@ -386,12 +386,12 @@ class Driver implements TaskDriver {
     this.runs.delete(key);
   }
 
-  private teardownOutsideSteps(key: TaskId | ScheduleEntryName, workspace: Workspace): void {
-    this.workspaceBeingRemoved.add(key);
+  private teardownOutsideSteps(busyKey: TaskId | ScheduleEntryName, workspaceKey: string): void {
+    this.workspaceBeingRemoved.add(busyKey);
     this.teardownsOneAtATime = this.teardownsOneAtATime
-      .then(() => this.runtime.environment.teardown(workspace))
-      .catch((error: unknown) => warn(`cannot remove the workspace '${workspace.key}'. The workspace stays`, error))
-      .then(() => void this.workspaceBeingRemoved.delete(key));
+      .then(() => this.runtime.environment.teardown(workspaceKey, this.config.workspace))
+      .catch((error: unknown) => warn(`cannot remove the workspace '${workspaceKey}'. The workspace stays`, error))
+      .then(() => void this.workspaceBeingRemoved.delete(busyKey));
   }
 
   private launchOutsideSteps(

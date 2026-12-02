@@ -174,7 +174,7 @@ describe("the fake agent runtime", () => {
     expect(existsSync(workspace.workingDir)).toBe(true);
     expect((await _healthOf(fixture, workspace)).exitCode).toBe(0);
 
-    await fixture.runtime.environment.teardown(workspace);
+    await fixture.runtime.environment.teardown("FAC-1", WORKSPACE_SPEC);
     expect(existsSync(workspace.workingDir)).toBe(false);
   });
 
@@ -187,7 +187,8 @@ describe("the fake agent runtime", () => {
     await session.cancel("stop");
     await session.close();
     await events;
-    await fixture.runtime.environment.teardown(await fixture.runtime.environment.prepare("FAC-1", WORKSPACE_SPEC));
+    await fixture.runtime.environment.prepare("FAC-1", WORKSPACE_SPEC);
+    await fixture.runtime.environment.teardown("FAC-1", WORKSPACE_SPEC);
 
     expect(fixture.calls.map(({ op, key }) => `${op} ${key}`.trim())).toEqual([
       "setup",
