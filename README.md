@@ -362,9 +362,10 @@ grep 'task=TASK-1' ~/.local/state/factory/hello/factory.log
 ```
 
 The metrics are one line with the event `metrics`, each 60 seconds when a
-value changed, and one at the stop. `{ type: stderr }` together with the
-factory UI fails at the start when the standard error is the terminal. Send
-the standard error to a file, or use `file`.
+value changed, and one at the stop. With `{ type: stderr }`,
+`factory run` in a terminal and `factory tracker` fail at the start when
+the standard error is the terminal. Send the standard error to a file, or
+use `file`.
 
 [logger.md](docs/design-docs/logger.md) lists each event and each metric.
 `skills/factory-debug/SKILL.md` says which event to read first for a

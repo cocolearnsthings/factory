@@ -61,6 +61,13 @@ state directory.
 | It stops at | `q`, Ctrl+C, SIGINT, or SIGTERM | SIGINT or SIGTERM |
 | The exit status after a stop | 0 | 0 |
 
+The logger `stderr` and a UI cannot share one terminal. `factory run` in a
+terminal and `factory tracker` each build the logger and show a UI. Each
+one fails at the start with the status 1 when `logger.type` is `stderr` and
+the standard error is the terminal. The error names the two ways out: send
+the standard error to a file, or set `logger.type` to `file`. `factory ui`
+builds no logger, so the rule does not apply to it.
+
 `factory/src/main.ts` holds the four commands. Each client has one entry
 function.
 

@@ -246,8 +246,9 @@ that fails loses its records.
 - A sink that fails does not stop the factory process. The logger writes
   one line to the standard error when the sink fails, and one when it works
   again. The records between the two lines are lost.
-- `stderr` together with the factory UI on a terminal fails at the start
-  when the standard error is that terminal. The message tells the human to
+- `stderr` together with a UI on a terminal fails at the start when the
+  standard error is that terminal. The rule applies to `factory run` in a
+  terminal and to `factory tracker`. The message tells the human to
   redirect the standard error or to use `file`.
 - No file below `factory/src/` calls `console`, except `main.ts`, the UIs,
   and the tests. `./dev check:leftovers` proves it.

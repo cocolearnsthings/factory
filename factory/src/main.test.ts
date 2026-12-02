@@ -602,6 +602,23 @@ describe("factory tracker", () => {
     },
     TEST_LIMIT_MS,
   );
+
+  test(
+    "the logger `stderr` in a terminal fails before the UI takes the screen, and the error names the two ways out",
+    async () => {
+      const project = await _makeProject("tracker-log-stderr-terminal", "FAC-1", { type: "stderr" });
+
+      const terminal = await _terminal(project, "tracker");
+
+      expect(await terminal.waitForExit(SCREEN_LIMIT_MS)).toBe(1);
+      const screen = (await terminal.text()).replaceAll(/\s+/g, " ");
+      expect(screen).toContain("factory tracker: `logger.type` is stderr, and the UI uses the terminal of the standard error.");
+      expect(screen).toContain("or set `logger.type` to file.");
+      expect(screen).not.toContain("Write the release notes");
+      project.pass();
+    },
+    TEST_LIMIT_MS,
+  );
 });
 
 describe("the end of a UI", () => {
