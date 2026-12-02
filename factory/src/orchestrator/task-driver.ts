@@ -31,6 +31,7 @@ class Driver implements TaskDriver {
   private readonly launching = new Map<TaskId | ScheduleEntryName, AbortController>();
   private readonly workspaces = new Map<TaskId, Workspace>();
   private readonly workspaceBeingRemoved = new Set<TaskId | ScheduleEntryName>();
+  private readonly endedTasksWithTeardown = new Set<TaskId>();
   private readonly blocked = new Map<TaskId, BlockedReason>();
   private readonly sessionInfos = new Map<TaskId | ScheduleEntryName, SessionInfo>();
   private readonly scheduledJobs: { entry: ScheduleEntry; nextStartMs: number }[];
@@ -66,6 +67,7 @@ class Driver implements TaskDriver {
   run(): Promise<boolean> {
     return this.oneStepAtATime.run(async (step) => {
       await this.checkEach(step);
+      await this.removeWorkspaceOfEachEndedTask();
       this.retryEachDueTask(step);
       await this.claimReadyTasksIntoFreeSlots(step);
       this.launchEachClaimedTask();
@@ -169,6 +171,23 @@ class Driver implements TaskDriver {
           warn(`cannot claim the task ${task.id}. The next beat claims it again`, error);
         }
       }
+    }
+  }
+
+  private async removeWorkspaceOfEachEndedTask(): Promise<void> {
+    let ended: Set<TaskId>;
+    try {
+      const tasks = [...(await this.tracker.getTasks("done")), ...(await this.tracker.getTasks("cancelled"))];
+      ended = new Set(tasks.map((task) => task.id));
+    } catch (error) {
+      warn("cannot read the `done` and the `cancelled` tasks. No workspace of such a task gets a removal before the next beat", error);
+      return;
+    }
+    for (const id of this.endedTasksWithTeardown) if (!ended.has(id)) this.endedTasksWithTeardown.delete(id);
+    for (const id of ended) {
+      if (this.liveTasks.has(id) || this.endedTasksWithTeardown.has(id)) continue;
+      this.endedTasksWithTeardown.add(id);
+      this.teardownOutsideSteps(id, id);
     }
   }
 
@@ -288,7 +307,10 @@ class Driver implements TaskDriver {
     this.runtime.trackerTools.closeAndForgetRequestedStatus({ task: id });
     this.workspaces.delete(id);
     this.blocked.delete(id);
-    if (status === "done" || status === "cancelled") this.teardownOutsideSteps(id, id);
+    if (status === "done" || status === "cancelled") {
+      this.endedTasksWithTeardown.add(id);
+      this.teardownOutsideSteps(id, id);
+    }
   }
 
   private async prepare(key: string, shutdown: AbortSignal): Promise<Workspace> {

@@ -207,14 +207,17 @@ methods of the task driver in `factory/src/orchestrator/task-driver.ts`.
 `run()` does these steps in order.
 
 1. Do the work of `check()`. The slot of a session that ended is then free
-   for step 3 of the same beat.
-2. Move each `awaitingRetry` task for which `shouldRetry` is true to
+   for step 4 of the same beat.
+2. Read `tracker.getTasks('done')` and `tracker.getTasks('cancelled')`.
+   Call `teardown` for the workspace of each of those tasks that is not
+   live and that got no `teardown` since it became `done` or `cancelled`.
+3. Move each `awaitingRetry` task for which `shouldRetry` is true to
    `claimed`, and add 1 to `retries`.
-3. Read `tracker.getTasks('ready')`. While
+4. Read `tracker.getTasks('ready')`. While
    `claimed + awaitingRetry + running + scheduled sessions < config.slots`,
    `claim` the next task whose `dependsOn` tasks are all `done`. Record a
    `BlockedReason` for each `ready` task that was not claimed.
-4. Start the `launch` of each `claimed` task that has no launch in
+5. Start the `launch` of each `claimed` task that has no launch in
    progress: `environment.prepare(task.id, config.workspace)`, the health
    command of the workspace, `workspace.setupCommand` of the project when
    it has one, `trackerTools.open({ task: task.id })`,
@@ -222,7 +225,7 @@ methods of the task driver in `factory/src/orchestrator/task-driver.ts`.
    success the task is `running`. On a `LaunchException` the rule of its
    reason applies. See the table of live tasks.
 
-In step 4, `spec` is
+In step 5, `spec` is
 `{ workspace: config.workspace, harness: config.harness, agent }`.
 `agent` is `config.agent` with the entry of `trackerTools.open`
 added to `tools`. `taskPrompt` of `factory/src/orchestrator/prompt.ts` makes
@@ -256,10 +259,27 @@ progress.
 
 A task that the task driver removes from `liveTasks` gets
 `trackerTools.closeAndForgetRequestedStatus({ task: id })`. The task driver calls
-`teardown` for its workspace when the tracker status is `done` or
-`cancelled`. A `teardown` runs outside the beat, one at a time. A `ready`
-task whose workspace the task driver still removes gets no claim before the
-removal ends.
+`teardown(id, config.workspace)` when the tracker status is `done` or
+`cancelled`, also when it holds no workspace for the task. A `teardown`
+runs outside the beat, one at a time. A `ready` task whose workspace the
+task driver still removes gets no claim before the removal ends.
+
+Step 2 of `run()` removes the workspace of a task that ends while it is not
+live. An example is a `needsInput` task that a human moves to `done`, also
+after a restart of the factory process. The task driver keeps the ids of
+the `done` and `cancelled` tasks that got a `teardown`, in memory only. A
+task in that set gets no second `teardown`. A task that a human moves out
+of `done` or `cancelled` leaves the set, so that task gets a `teardown` at
+its next end. A `teardown` that fails gives one warning and
+gets no second attempt in the same factory process. The next start tries
+again.
+
+The cost of step 2 is two more task lists for each beat, `done` and
+`cancelled`. On the first beat after a start, each `done` or `cancelled`
+task gets one `teardown` call. For a task with no workspace, the call of
+the worktree environment is one `git worktree list`. When a read of step 2
+fails, the task driver gives one warning and removes nothing before the
+next beat.
 
 `check()` also closes each scheduled session that ended and removes its
 workspace.
@@ -333,7 +353,8 @@ in `TaskInfo.blockedReason`.
 ### Pause, stop, and restart
 
 - **Pause.** A beat of a paused loop is `check()`. It claims nothing and
-  launches nothing, and no retry that is due starts. It still checks each
+  launches nothing, no retry that is due starts, and no task that is not
+  live gets a `teardown`. It still checks each
   running session and closes each one that ended.
 - **Stop.** `shutdown()` cancels each session that runs, closes each
   session, and waits for each stream to end. A task whose session ended
@@ -500,6 +521,7 @@ refuses the second. Each gets the answer 403, also with the token.
 | A method that creates a task | One path for task changes. The plugin and the tracker UI call `TrackerClient`. |
 | JSON-RPC on a Unix socket | A feed is a one-way stream. Server-sent events carry it, and `curl` can read each route. |
 | A turn limit, a token limit, and a review round limit | The factory has two limits, `slots` and the retries of a live task. No stated need uses a third. |
+| A command `factory clean` that removes the workspace of each `done` or `cancelled` task | A human must remember to run it. The task driver reads the tracker on each beat, so it can remove the workspace with no command. |
 | A new session for a task whose session ended with no error | The task driver writes `done` when a session ends with no error. An agent that needs more calls `update_task` with `needsInput`. |
 
 ## Open questions
@@ -511,10 +533,6 @@ refuses the second. Each gets the answer 403, also with the token.
 - **Agent processes after a hard stop.** After SIGKILL of the factory
   process, each harness process still runs. The next factory process cannot
   find it, and `recover()` starts a second session in the same workspace.
-- **The workspace of a task that is not live.** The task driver calls
-  `teardown` only when it closes a live task. When a human moves a
-  `needsInput` task to `done` or `cancelled`, no step removes its
-  workspace.
 - **A schedule entry with the name of a task.** The task driver keeps the
   session of a schedule entry below the name of the entry, and the session
   of a task below the task id. The store does the same with its files. A

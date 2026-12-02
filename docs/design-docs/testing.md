@@ -58,13 +58,14 @@ one end-to-end test.
 | `demo/` | The demo: `setup.ts`, the seed data, `run.ts`, which is the end-to-end test, and `processes.ts`, which reads the processes of the machine for `run.ts` |
 
 The suite has one end-to-end test, the demo run. The section "The demo run"
-lists its conditions. Three promises that need an agent have no test with
+lists its conditions. Four promises that need an agent have no test with
 the built executable. A component test proves each one with the real part
 that the promise is about.
 
 | Promise | Proven in |
 | --- | --- |
 | A human moves a running task to `cancelled`. The session ends, and the worktree is gone. | `factory/src/orchestrator/task-driver.test.ts` for the rule, and `factory/tests/agent-runner/stop.test.ts` for the harness process and the worktree |
+| A human moves a `needsInput` task to `done`. The workspace is gone after the next beat, also after a restart of the task driver. | The tests of `the workspace of a task that a human moves to done or cancelled` in `factory/src/orchestrator/task-driver.test.ts`, and `teardown for a key with no worktree gives no error` in `factory/src/agent-runner/workspace/worktree.test.ts` |
 | After the factory process dies during a session, the next start takes the task again in the same workspace. | The `recover` tests in `factory/src/orchestrator/task-driver.test.ts`. The demo run proves a start after a stop with SIGTERM. |
 | The main path with the `codex` harness | `factory/src/agent-runner/harness/codex/session.test.ts`, with the real `codex` program and the real model |
 

@@ -568,6 +568,7 @@ describe("a fault of the tracker or of the workspace environment", () => {
     expect(rig.opsOf("FAC-1")).not.toContain("cancel");
     expect(warnings.map((warning) => warning.split(". Cause: ")[0])).toEqual([
       "task driver: cannot check the task FAC-1. The next beat checks it again",
+      "task driver: cannot read the `done` and the `cancelled` tasks. No workspace of such a task gets a removal before the next beat",
       "task driver: cannot read the `ready` tasks. No task gets a claim before the next beat",
     ]);
 
@@ -879,6 +880,65 @@ describe("recover and shutdown", () => {
   });
 });
 
+describe("the workspace of a task that a human moves to done or cancelled", () => {
+  test("a needsInput task that a human moves to done gets one teardown", async () => {
+    const rig = await _makeRigWithNeedsInputTask("driver-needs-input-done");
+
+    rig.move("FAC-1", "done");
+    await rig.taskDriver.run();
+
+    await until(() => !existsSync(join(rig.fixture.root, "FAC-1")), _limit("the workspace FAC-1 is removed"));
+    expect(rig.opsOf("FAC-1").filter((op) => op === "teardown")).toHaveLength(1);
+    rig.project.pass();
+  });
+
+  test("a second beat does not call teardown again", async () => {
+    const rig = await _makeRigWithNeedsInputTask("driver-needs-input-done-two-beats");
+
+    rig.move("FAC-1", "done");
+    await rig.taskDriver.run();
+    await rig.taskDriver.run();
+    await rig.taskDriver.run();
+    await rig.taskDriver.shutdown();
+
+    expect(rig.opsOf("FAC-1").filter((op) => op === "teardown")).toHaveLength(1);
+    rig.project.pass();
+  });
+
+  test("a needsInput task that a human moves to done after a restart of the task driver gets one teardown", async () => {
+    const rig = await _makeRigWithNeedsInputTask("driver-needs-input-done-restart");
+    await rig.taskDriver.shutdown();
+    const { fixture, taskDriver } = _makeTaskDriverAfterRestart(rig, "finish");
+    await taskDriver.recover();
+    await taskDriver.run();
+    expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(true);
+
+    rig.move("FAC-1", "done");
+    await taskDriver.run();
+    await taskDriver.run();
+    await taskDriver.shutdown();
+
+    expect(fixture.calls.map(({ op, key }) => `${op} ${key}`)).toEqual(["teardown FAC-1"]);
+    expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(false);
+    rig.project.pass();
+  });
+
+  test("a task that a human opens again gets one more teardown at its next end", async () => {
+    const rig = await _makeRigWithNeedsInputTask("driver-needs-input-done-again");
+    rig.move("FAC-1", "done");
+    await rig.taskDriver.run();
+
+    rig.move("FAC-1", "needsInput");
+    await rig.taskDriver.run();
+    rig.move("FAC-1", "cancelled");
+    await rig.taskDriver.run();
+    await rig.taskDriver.shutdown();
+
+    expect(rig.opsOf("FAC-1").filter((op) => op === "teardown")).toHaveLength(2);
+    rig.project.pass();
+  });
+});
+
 describe("the schedule", () => {
   const schedule = [
     { name: "documentation-clean-up", everyMs: 50, promptFile: ".factory/documentation-clean-up.md" },
@@ -1051,6 +1111,15 @@ const EVENT_HEADER = (factoryId: string) => ({ factoryId, eventId: expect.any(St
 async function _makeRig(options: RigOptions): Promise<Rig> {
   openRig = await makeRig(options);
   return openRig;
+}
+
+async function _makeRigWithNeedsInputTask(name: string): Promise<Rig> {
+  const rig = await _makeRig({ name, tasks: ["FAC-1"], config: { maxRetries: 1, retryDelayMs: 5 }, script: { plan: () => "failRun" } });
+  _collectWarnings();
+  await _beatUntil(rig, async () => (await rig.statusOf("FAC-1")) === "needsInput", "the task FAC-1 is needsInput");
+  expect(rig.opsOf("FAC-1")).not.toContain("teardown");
+  expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(true);
+  return rig;
 }
 
 function _makeTaskDriverAfterRestart(rig: Rig, plan: FixturePlan): { fixture: FakeAgentRuntime; taskDriver: TaskDriver } {
