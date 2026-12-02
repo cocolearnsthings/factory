@@ -9,6 +9,30 @@ Divide the goal of the human into tasks. Create each task with the
 `factory_create_task` tool of the `factory` MCP server. An agent of the
 factory then does each task in its own workspace.
 
+## If the session has no `factory` tools
+
+Call the same tool through `factory mcp` on its standard input and output.
+Run this command in the project directory. Put the name of the tool and its
+arguments in the third message.
+
+```sh
+{ cat <<'EOF'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"shell","version":"0"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"factory_create_task","arguments":{"desc":"Create bye.txt\n\nThe file holds the word 'bye'.","ready":false,"dependsOn":[]}}}
+EOF
+sleep 2; } | factory mcp --project .
+```
+
+- The output line with `"id":2` is the answer of the tool.
+  `result.content[0].text` gives the id of the new task. If
+  `result.isError` is `true`, the tool failed, and
+  `result.content[0].text` is the error text.
+- Each message is one line. Write a line break in `desc` as `\n`.
+- `sleep 2` keeps the standard input open until the answer arrives. The
+  server stops when its standard input closes. If the output has no line
+  with `"id":2`, use a larger number.
+
 ## Steps
 
 1. Read the request of the human. Read the code and the documents that

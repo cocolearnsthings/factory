@@ -62,6 +62,16 @@ test("the shell command of plugin/skills/status/SKILL.md, with no MCP client, gi
   project.pass();
 });
 
+test("the shell command of plugin/skills/plan/SKILL.md, with no MCP client, creates a task", async () => {
+  const project = await _makeProject("plugin-plan-command");
+
+  const result = await _callBySkillCommand(project, "plan");
+
+  expect(result.content[0]?.text).toBe("The new task has the id FAC-2 and the status backlog.");
+  expect(readTask(project, "FAC-2").body).toContain("Create bye.txt");
+  project.pass();
+});
+
 test(
   "a Claude Code session with the plugin connects the server of plugin/.mcp.json and calls factory_create_task: the tracker has the new task",
   async () => {
