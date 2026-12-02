@@ -1,4 +1,5 @@
 import { isAbsolute } from "node:path";
+import type { LoggerSpec } from "../logger/types.ts";
 
 export interface Config {
   project: string;
@@ -14,6 +15,7 @@ export interface Config {
   agent: AgentSpec;
   workspaceFiles: WorkspaceFiles;
   schedule: ScheduleEntry[];
+  logger: LoggerSpec;
 }
 
 export interface TrackerConfig { dir: string; idPrefix: string }

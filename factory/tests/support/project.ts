@@ -170,6 +170,7 @@ function buildProject(project: Project, options: ProjectOptions): void {
     agent: { model: "haiku", promptFile: ".factory/implementer.md", tools: [] },
     workspaceFiles: { blueprints: [], agents: [], skills: [] },
     schedule: [],
+    logger: { type: "file" },
     ...options.config,
   };
   writeFileSync(project.configFile, stringify(config));

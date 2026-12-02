@@ -17,6 +17,7 @@ file without the function that makes `PATH_PART_PATTERN`.
 
 ```typescript
 import { isAbsolute } from "node:path";
+import type { LoggerSpec } from "../logger/types.ts";
 
 export interface Config {
   project: string;
@@ -32,6 +33,7 @@ export interface Config {
   agent: AgentSpec;
   workspaceFiles: WorkspaceFiles;
   schedule: ScheduleEntry[];
+  logger: LoggerSpec;
 }
 
 export interface TrackerConfig { dir: string; idPrefix: string }
@@ -119,6 +121,7 @@ workspaceFiles:
 schedule:
   - { name: documentation-clean-up, everyMs: 86400000, promptFile: .factory/documentation-clean-up.md }
   - { name: skills-clean-up, everyMs: 86400000, promptFile: .factory/skills-clean-up.md }
+logger: { type: file }
 ```
 
 A key with the default "none" must be in the file. The smallest file sets
@@ -155,12 +158,15 @@ the `claude` harness, a git worktree for each task, and the task files in
 | `workspaceFiles.agents` | List of paths. Each one is a file with a name that ends with `.md`. It is a subagent file of Claude Code. | `[]` | The Claude adapter, which copies each file to `.claude/agents/factory/` of the workspace |
 | `workspaceFiles.skills` | List of paths. Each one is a directory that holds `SKILL.md`. | `[]` | The Claude adapter, which copies each directory to `.claude/skills/` of the workspace |
 | `schedule` | List of `{ name, everyMs, promptFile }` | `[]` | The task driver, in `runSchedule` |
+| `logger.type` | `file`, `stderr`, `jsonl`, or `otlp` | `file`, when the file has no `logger` key. A `logger` key must hold `type`. | `main.ts`, to select where the log records and the metrics go |
+| `logger.endpoint` | URL that starts with `http://` or `https://`, for `otlp` only. The logger adds `/v1/logs` and `/v1/metrics` to it. | none | The `otlp` logger |
 
 The meaning of each key is in the doc of its reader:
 [server.md](server.md) for `slots`, `pollIntervalMs`, `maxRetries`,
 `retryDelayMs`, and `schedule`. [tracker.md](tracker.md) for `tracker`.
 [agent-runner.md](agent-runner.md) for `workspace`, `harness`, and
 `blueprint`. [blueprints.md](blueprints.md) for `workspaceFiles`.
+[logger.md](logger.md) for `logger`.
 
 ### The state directory
 

@@ -6,6 +6,7 @@ retryDelayMs: 10000
 tracker: { dir: tasks, idPrefix: FAC }
 workspace: { type: worktree, repo: ., baseBranch: main }
 harness: { type: claude, command: [claude] }
+logger: { type: file }
 
 agent:
   model: opus

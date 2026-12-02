@@ -28,6 +28,7 @@ describe("loadConfig: a valid file", () => {
         "agent: { model: sonnet, promptFile: .factory/implementer.md, tools: [] }",
         '# an entry of tools: { name: docs, url: "https://example.com/mcp", headers: {} }',
         "schedule: []             # default []. An entry: { name, everyMs, promptFile }",
+        'logger: { type: file }   # default. Or type: stderr, type: jsonl, or { type: otlp, endpoint: "http://127.0.0.1:4318" }',
         "",
       ].join("\n"),
     );
@@ -46,6 +47,7 @@ describe("loadConfig: a valid file", () => {
       agent: { model: "sonnet", promptFile: join(directory, ".factory", "implementer.md"), tools: [] },
       workspaceFiles: { blueprints: [], agents: [], skills: [] },
       schedule: [],
+      logger: { type: "file" },
     });
   });
 
@@ -69,6 +71,7 @@ describe("loadConfig: a valid file", () => {
       agent: { model: "sonnet", promptFile: join(directory, ".factory", "implementer.md"), tools: [] },
       workspaceFiles: { blueprints: [], agents: [], skills: [] },
       schedule: [],
+      logger: { type: "file" },
     });
   });
 
@@ -251,6 +254,7 @@ describe("loadConfig: a valid file", () => {
       agent: { model: "haiku", promptFile: project.promptFile, tools: [] },
       workspaceFiles: { blueprints: [], agents: [], skills: [] },
       schedule: [],
+      logger: { type: "file" },
     });
     project.pass();
   });
@@ -392,7 +396,7 @@ describe("loadConfig: a file that is not valid", () => {
 
     expect(await _errorOf(topLevel.directory, topLevel.env)).toBe(
       `${topLevel.file}: \`limits\` is not a known key. The valid keys are: ` +
-        "project, slots, pollIntervalMs, maxRetries, retryDelayMs, stateDir, tracker, workspace, harness, agent, workspaceFiles, schedule.",
+        "project, slots, pollIntervalMs, maxRetries, retryDelayMs, stateDir, tracker, workspace, harness, agent, workspaceFiles, schedule, logger.",
     );
     expect(await _errorOf(nested.directory, nested.env)).toBe(
       `${nested.file}: \`tracker.kind\` is not a known key. The valid keys are: dir, idPrefix.`,

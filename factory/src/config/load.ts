@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { basename, join, posix, resolve } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
+import { LOGGER_TYPES } from "../logger/types.ts";
 import { defaultStateDir, isFreeFor, ownerOf, uniqueProjectName } from "./state-dir.ts";
 import { absolutePath, type Config, type HarnessType, PATH_PART_PATTERN, type WorkspaceFiles } from "./types.ts";
 
@@ -169,6 +170,18 @@ const FACTORY_YAML = map({
     skills: listOf(path()).default([]),
   }).default({ blueprints: [], agents: [], skills: [] }),
   schedule: listOf(map({ name: pathPart(), everyMs: integerFrom(1), promptFile: path() })).default([]),
+  logger: z
+    .discriminatedUnion(
+      "type",
+      [
+        map({ type: z.literal("file") }),
+        map({ type: z.literal("stderr") }),
+        map({ type: z.literal("jsonl") }),
+        map({ type: z.literal("otlp"), endpoint: httpUrl() }),
+      ],
+      { error: (issue) => (issue.code === "invalid_union" ? `The valid values are: ${LOGGER_TYPES.join(", ")}.` : MAP_RULE) },
+    )
+    .prefault({ type: "file" }),
 });
 
 function map<Shape extends z.ZodRawShape>(shape: Shape) {
