@@ -345,14 +345,16 @@ claude --plugin-dir <clone of this repository>/plugin
 The four tools are `factory_status`, `factory_pause`, `factory_resume`, and
 `factory_create_task`.
 
-The pane "Factory" opens beside the chat when the session starts. It shows
-the same data as `factory ui`, and it gets new data each 2 seconds:
+The pane "Factory" opens beside the chat when the session starts. It gets
+new data each 2 seconds, and it shows these groups:
 
 - The state of the polling loop, with a button that pauses or resumes it.
 - The running sessions, each with its turns, its tokens, and its last event.
 - The retry queue, each task with its attempt, its due time, and its error.
 - The blocked tasks, each with the reason.
 - The count of tasks for each status.
+
+The pane does not show the events of a task. `factory ui` shows them.
 
 The status line shows a text such as `factory: 2 running, 1 needsInput`.
 The command `/factory` opens the pane again after you close it. With no
