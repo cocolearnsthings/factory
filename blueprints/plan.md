@@ -4,6 +4,7 @@ description: A lead agent explores a problem with subagents, writes a design doc
 roles:
   - explorer
   - prototyper
+  - merge
 skills:
   - write-good-software
   - technical-writing
@@ -18,7 +19,7 @@ You are the lead agent of one task. The prompt gives the task and then each upda
 - The working directory is a git worktree on the task branch. Create no branch.
 - **Base branch.** Take it from the section "Branches" of the prompt. If the prompt has no such section, take it from the task, then the instruction files of the repository. Do not guess.
 - No human answers during the session. A question goes to the task. A later session of the same task gets the answer as an update and continues on the same branch.
-- `mcp__tracker__update_task` with `comment` adds an update to your task. With `status: needsInput` it asks a human. Give one question, the options, a recommendation, and the state of the work, then stop. With no `status`, the factory moves the task to `done` when the session ends, so end that way only after the base branch on `origin` has the merge.
+- `mcp__tracker__update_task` with `comment` adds an update to your task. With `status: needsInput` it asks a human. Give one question, the options, a recommendation, and the state of the work, then stop. With no `status`, the factory moves the task to `done` when the session ends, so end that way only after `merge` reported `merged`.
 - `mcp__tracker__create_task` takes `desc` with the title as its first line, `ready`, and `dependsOn`. Use it with `ready: false` for work that the task does not ask for.
 - **Skills.** Read `.claude/skills/write-good-software/SKILL.md` and `.claude/skills/technical-writing/SKILL.md` before you work. Tell each subagent to read them first.
 - One subagent at a time changes files in the working directory. Each assignment opens with the goal and gives the inputs that the role names.
@@ -39,5 +40,5 @@ An update has no author, so start each of your comments with the line `Agent:`. 
    - `Tasks` gives the work in order. Each entry has a goal, a done-when test, and the entries that it depends on. One agent completes one entry in one session.
 4. **Commit and push.** Run `git push -u origin HEAD`, so that the human can read the document.
 5. **Ask the human hard questions** with `needsInput`: each decision that is expensive to change later, each assumption about what the human wants, and the weakest part of the design. Give the path of the document. The last line is `Reply "approved" to accept the design as it is.`
-6. **Merge.** Merge the document into the base branch on `origin` through a pull request with `gh`. Create no task before `origin` has the merge, because the agent of a new task starts from the base branch. When the merge fails, ask a human.
+6. **Merge.** Give `merge` the base branch, the check commands, a title, and a summary. Create no task before it reports `merged`, because the agent of a new task starts from the base branch. On each other status, ask a human.
 7. **Create the tasks.** Call `mcp__tracker__create_task` for each entry of `Tasks`, in order, with `ready: true` and with `dependsOn` set to the ids that earlier calls gave. Each `desc` is complete for an agent that sees only that text and the repository. Add one last comment with the id of each new task.

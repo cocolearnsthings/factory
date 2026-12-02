@@ -18,14 +18,15 @@ Code. See "Run a blueprint with Claude Code alone".
 
 | Path | Content |
 | --- | --- |
-| `implement.md` | The lead plans, implements, and reviews in cycles, and then merges the change. Roles: `planner`, `implementer`, `reviewer`. |
-| `plan.md` | The lead explores the problem from more than one point of view, writes a design document with a verification strategy, asks a human to approve it, and then creates the tasks. Roles: `explorer`, `prototyper`. |
-| `debug.md` | The lead gives each symptom to one investigator, finds the root cause, finds the other tasks with the same cause, and corrects the cause one time. Roles: `investigator`, `implementer`, `reviewer`. |
-| `hillclimb.md` | The lead makes one metric better in rounds: propose one change, run the benchmark, compare with the baseline, keep or discard. Roles: `planner`, `implementer`, `reviewer`, `benchmarker`. |
+| `implement.md` | The lead plans, implements, and reviews in cycles, and then merges the change. Roles: `planner`, `implementer`, `reviewer`, `merge`. |
+| `plan.md` | The lead explores the problem from more than one point of view, writes a design document with a verification strategy, asks a human to approve it, and then creates the tasks. Roles: `explorer`, `prototyper`, `merge`. |
+| `debug.md` | The lead gives each symptom to one investigator, finds the root cause, finds the other tasks with the same cause, and corrects the cause one time. Roles: `investigator`, `implementer`, `reviewer`, `merge`. |
+| `hillclimb.md` | The lead makes one metric better in rounds: propose one change, run the benchmark, compare with the baseline, keep or discard. Roles: `planner`, `implementer`, `reviewer`, `benchmarker`, `merge`. |
 | `lead.md` | The prompt file of a project whose tasks name a blueprint. The lead finds the blueprint file that the task names, or does the task directly when the task names none. It is also a valid subagent file of Claude Code. |
 | `roles/planner.md` | Writes a plan of small steps with one proof for each step. Changes no file. |
 | `roles/implementer.md` | Makes the change from a plan and commits each step on the task branch. |
 | `roles/reviewer.md` | Compares a change with the task and the plan, runs the checks, and gives a verdict. Changes no code. |
+| `roles/merge.md` | Opens a pull request from the task branch into the base branch on the remote `origin`, and squash-merges it. |
 | `roles/explorer.md` | Answers one question from one point of view, with a source for each statement. |
 | `roles/prototyper.md` | Builds one option as throwaway code in a scratch directory and reports what the run showed. |
 | `roles/investigator.md` | Follows one symptom back to the first wrong place. Corrects nothing. |
@@ -86,6 +87,7 @@ workspaceFiles:
     - ../factory/blueprints/roles/planner.md
     - ../factory/blueprints/roles/implementer.md
     - ../factory/blueprints/roles/reviewer.md
+    - ../factory/blueprints/roles/merge.md
     - ../factory/blueprints/roles/explorer.md
     - ../factory/blueprints/roles/prototyper.md
   skills:
@@ -172,8 +174,8 @@ subagent. Four things that Factory does are absent:
   time as other work.
 - No queue, no retry, and no stored history. One command runs one task.
 - No section "Branches" in the prompt. Name the base branch in the task or
-  in the instruction files of the repository. A merge needs the base
-  branch on the remote `origin`.
+  in the instruction files of the repository. The `merge` role needs the
+  base branch on the remote `origin`.
 
 ## Change a blueprint
 

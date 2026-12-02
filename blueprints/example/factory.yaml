@@ -28,6 +28,7 @@ workspaceFiles:
     - ../roles/planner.md
     - ../roles/implementer.md
     - ../roles/reviewer.md
+    - ../roles/merge.md
     - ../roles/explorer.md
     - ../roles/prototyper.md
     - ../roles/investigator.md

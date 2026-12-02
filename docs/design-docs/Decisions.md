@@ -117,7 +117,7 @@ selects a blueprint.
 | --- | --- | --- | --- |
 | `blueprints-1` | Factory comes with four blueprints in `blueprints/`: `implement`, `plan`, `debug`, and `hillclimb`. | [blueprints.md](blueprints.md) | human lead |
 | `blueprints-2` | A blueprint file tells the lead how to work. Its front matter is `name`, `description`, and the names of its `roles` and `skills`. A role file is the prompt of one subagent. A blueprint has no options. | [blueprints.md](blueprints.md) | planner, not confirmed |
-| `blueprints-3` | The seven roles are `planner`, `implementer`, `reviewer`, `explorer`, `prototyper`, `investigator`, and `benchmarker`. | [blueprints.md](blueprints.md) | planner, not confirmed |
+| `blueprints-3` | The eight roles are `planner`, `implementer`, `reviewer`, `merge`, `explorer`, `prototyper`, `investigator`, and `benchmarker`. | [blueprints.md](blueprints.md) | planner, not confirmed |
 | `blueprints-4` | A key of `factory.yaml` lists the files that Factory copies into each workspace. Factory selects no file. `blueprints/example/factory.yaml` and `demo/seed/factory.yaml` list the bundled blueprints, roles, and skills. | [blueprints.md](blueprints.md) | human lead |
 | `blueprints-5` | A task names a blueprint in its text. A `Task` has no field and no type for it. The lead agent finds the blueprint file with that name in the workspace and follows it. The factory process selects nothing. | [blueprints.md](blueprints.md) | human lead |
 | `blueprints-6` | At each launch, Factory copies the listed blueprints, roles, and skills into the workspace. Each role is a subagent file of Claude Code. | [blueprints.md](blueprints.md) | human lead |
@@ -127,8 +127,8 @@ selects a blueprint.
 | `blueprints-10` | The key is `workspaceFiles`. It has three optional lists of paths: `blueprints` and `agents` hold Markdown files, and `skills` holds directories with a `SKILL.md`. The default of each list is empty. An entry that is absent or has the wrong form, and two entries of one kind with the same last path part, are a `ConfigError`. The build makes no bundle. | [blueprints.md](blueprints.md) | planner, not confirmed |
 | `blueprints-11` | The copy goes to `.claude/blueprints/factory/`, `.claude/agents/factory/`, and `.claude/skills/<skill>/`. A `.gitignore` in each directory hides it from git. The Claude adapter sends one tar archive on stdin of one `sh` command through `exec`. Each launch removes the target directories and writes them new. A file that the repository tracks at a target path fails the launch with `failed`, and the launch changes no file. | [blueprints.md](blueprints.md) | planner, not confirmed |
 | `blueprints-12` | A blueprint name with no file moves the task to `needsInput`. The lead never uses a different blueprint in its place. | [blueprints.md](blueprints.md) | planner, not confirmed |
-| `blueprints-13` | A merge of a task goes into the base branch and is complete when `origin` has it. The lead has no local merge. With no `origin` it asks a human. | [blueprints.md](blueprints.md) | human lead |
-| `blueprints-14` | The lead merges through a pull request of `gh`. A project whose `origin` is not on GitHub gets a question to a human in place of a merge. | [blueprints.md](blueprints.md) | human lead |
+| `blueprints-13` | A merge of a task goes into the base branch and is complete when `origin` has it. The `merge` role has no local merge. With no `origin` it reports `blocked`. | [blueprints.md](blueprints.md) | human lead |
+| `blueprints-14` | The `merge` role merges through a pull request of `gh`, always with a squash merge. A project whose `origin` is not on GitHub gets `blocked` from `merge`. | [blueprints.md](blueprints.md) | human lead |
 
 ### Project Config
 
