@@ -200,6 +200,8 @@ async function currentView($: EngineInterface): Promise<FactoryView> {
       ),
     }
   } catch (error) {
+    stateDir = undefined
+
     return { kind: 'noProcess', cause: causeOf(error) }
   }
 }

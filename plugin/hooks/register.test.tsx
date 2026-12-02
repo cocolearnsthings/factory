@@ -184,6 +184,35 @@ for (const [fault, cause] of [
   })
 }
 
+for (const [content, staleEndpointIn, cause] of [
+  ['no endpoint.json', undefined, 'The file /state/old/endpoint.json does not exist.'],
+  [
+    'the endpoint.json of a factory process that ended',
+    '/state/old',
+    'The factory process of `endpoint.json` does not answer.',
+  ],
+] as const) {
+  test(`with ${content} in the state directory, the pane reads the state directory again, and shows the data of the new one`, async ($, on) => {
+    const clock = mock.clock(on)
+    const factory = _makeFactory(on, {
+      loop: 'running',
+      tasks: TASKS,
+      stateDir: '/state/old',
+      staleEndpointIn,
+    })
+    await $.session.start(SESSION)
+    await clock.settle()
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await ui.find({ type: 'Text', text: cause })).toBeDefined()
+
+    factory.world.stateDir = '/state/demo'
+    await clock.advance(2000)
+
+    expect(await ui.find({ type: 'Text', text: 'loop running' })).toBeDefined()
+    await ui.unmount()
+  })
+}
+
 for (const [content, endpointText, cause] of [
   [
     'a text that is not JSON',
@@ -301,6 +330,8 @@ type World = {
   endpointText?: string
   bodyText?: string
   answersWait?: Promise<void>
+  stateDir?: string
+  staleEndpointIn?: string
 }
 
 /** Stands for the engine and for a factory process that answers at `URL` with `TOKEN`. */
@@ -330,22 +361,27 @@ function _makeFactory(on: On, world: World) {
     return {
       value: {
         exitCode: fails ? 1 : 0,
-        stdout: fails ? '' : '/state/demo\n',
+        stdout: fails ? '' : `${world.stateDir ?? '/state/demo'}\n`,
         stderr: fails ? 'factory state-dir: /project/factory.yaml: the file does not exist.\n' : '',
         isStdoutTruncated: false,
         isStderrTruncated: false,
       },
     }
   })
-  on('fs.read', (_, e) =>
-    e.path === '/state/demo/endpoint.json' && world.fault !== 'noEndpointFile'
-      ? { value: world.endpointText ?? JSON.stringify({ url: URL, token: TOKEN, pid: 1 }) }
-      : { deny: 'ENOENT' },
-  )
+  on('fs.read', (_, e) => {
+    if (e.path === '/state/demo/endpoint.json' && world.fault !== 'noEndpointFile') {
+      return { value: world.endpointText ?? JSON.stringify({ url: URL, token: TOKEN, pid: 1 }) }
+    }
+    if (e.path === `${world.staleEndpointIn}/endpoint.json`) {
+      return { value: JSON.stringify({ url: 'http://127.0.0.1:4999', token: 'stale', pid: 2 }) }
+    }
+
+    return { deny: 'ENOENT' }
+  })
   on('http.fetch', async (_, e) => {
     const method = e.init?.method ?? 'GET'
     requests.push({ method, url: e.url, authorization: e.init?.headers?.Authorization })
-    if (world.fault === 'refusedConnection') throw new Error('ECONNREFUSED')
+    if (world.fault === 'refusedConnection' || !e.url.startsWith(URL)) throw new Error('ECONNREFUSED')
     if (world.fault === 'status401') return { value: { status: 401, ok: false, headers: {}, text: '' } }
     const answers: Record<string, () => unknown> = {
       [`GET ${URL}/api/v1/project`]: () => ({ state: world.loop }),

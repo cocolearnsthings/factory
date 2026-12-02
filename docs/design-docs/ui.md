@@ -191,9 +191,12 @@ which opens the pane again.
 
 Each 2 seconds, and at each press of a button, the module does these steps:
 
-1. It runs `factory state-dir` the first time, and it keeps the state
-   directory. The rules of the state directory thus stay in
-   `factory/src/config/`.
+1. It runs `factory state-dir` when it keeps no state directory, and it
+   keeps the answer. The rules of the state directory thus stay in
+   `factory/src/config/`. A poll that fails drops the kept state
+   directory. A change of the `project` key of `factory.yaml` thus needs
+   no new session. While no factory process answers, each poll runs
+   `factory state-dir`.
 2. It reads `endpoint.json` in the state directory. A factory process that
    starts again thus needs no new session.
 3. It calls `GET /api/v1/project` and `GET /api/v1/tasks` with the token.
