@@ -19,8 +19,7 @@ key `workspaceFiles` of `factory.yaml`. At each launch, the Claude adapter
 copies those files into the workspace. A task names a blueprint in its
 text, and the lead agent finds the file with that name in the workspace.
 "The architecture" shows the code. "The blueprints in a workspace" shows
-what the lead agent does with the files. `index.md` says who took each
-decision.
+what the lead agent does with the files.
 
 ## The architecture
 

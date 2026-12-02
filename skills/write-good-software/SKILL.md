@@ -71,6 +71,16 @@ You own every subagent's work. Review the diff and write your own summary. A sec
 
 **Fresh subagents by default.** Give a fix round, a follow-up, a retry, or the next queue item to a fresh subagent with the original brief, every later directive, and the prior agent's report and branch. Resume an existing subagent only when the work needs state that lives in it and is costly to move: its checkout, its uncommitted changes, or a process it still runs.
 
+## Documentation
+
+The code is the most complete explanation of the system. Names, types, and package structure say what the code does and how the parts fit. When a reader needs a document to follow the code, fix the code.
+
+- Most changes need one or two lines in the document that owns the fact, or no document change.
+- A change to how a person uses the product can change `README.md`.
+- A change to the architecture can change `ARCHITECTURE.md` or a design doc.
+- A design doc describes the public interface of its component and why the component has its shape. It names an internal detail only to give a reason or a constraint that the code cannot show. It does not repeat what the code states.
+- A change does not get its own document, and no document keeps a list of decisions.
+
 ## No Comments
 
 Keep the codebase free of comments - code should explain what it is doing, not comments.
