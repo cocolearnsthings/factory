@@ -21,10 +21,6 @@ Each component doc has the same sections, in this order: what the component
 does, its interface, its behaviour, the alternatives, and the open
 questions.
 
-## Decisions
-
-[Decisions.md](Decisions.md) lists each decision and who took it.
-
 ## References
 
 A reference holds facts about an external system or practice.

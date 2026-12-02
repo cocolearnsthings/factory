@@ -18,7 +18,7 @@ stated need uses.
 | Need | Read |
 | --- | --- |
 | How the parts fit, where each part of the code is, the rules that must hold, and the design principles | `ARCHITECTURE.md` |
-| Why a decision was made, and who took it | `docs/design-docs/index.md` |
+| Why a component has its shape, and its public interface | The design doc of the component, listed in `docs/design-docs/index.md` |
 | Which test proves a promise, and the rules for a test | `docs/design-docs/testing.md` |
 | Facts about an external system or practice | `docs/references/` |
 | How to write code and prose | `skills/write-good-software/SKILL.md` and `skills/technical-writing/SKILL.md` |
@@ -30,7 +30,10 @@ stated need uses.
 2. Read only the documents that the task needs.
 3. Make the change.
 4. Update the document that owns each fact that the change made untrue. Do it
-   in the same change.
+   in the same change. Most changes need one or two lines, or no document
+   change. The "Documentation" section of
+   `skills/write-good-software/SKILL.md` says which document a change can
+   touch.
 
 You MUST follow `skills/write-good-software/SKILL.md` and `skills/technical-writing/SKILL.md` when making changes
 
@@ -47,6 +50,7 @@ You MUST follow `skills/write-good-software/SKILL.md` and `skills/technical-writ
 
 | Kind | Location | Also update |
 | --- | --- | --- |
-| Decision | The design doc of its component in `docs/design-docs/` | `docs/design-docs/index.md` |
 | Component, boundary, or invariant | `ARCHITECTURE.md` | The design doc of the component |
+| Public interface of a component, or the reason for its shape | The design doc of the component in `docs/design-docs/` | Nothing |
 | External research | New file in `docs/references/` | The list of references in `docs/design-docs/index.md` |
+| Planned work that nobody has started | New file in `docs/backlog/` | `docs/backlog/index.md` |
