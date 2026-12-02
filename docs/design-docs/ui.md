@@ -195,8 +195,11 @@ Each 2 seconds, and at each press of a button, the module does these steps:
    keeps the answer. The rules of the state directory thus stay in
    `factory/src/config/`. A poll that fails drops the kept state
    directory. A change of the `project` key of `factory.yaml` thus needs
-   no new session. While no factory process answers, each poll runs
-   `factory state-dir`.
+   no new session. While no factory process answers, each poll thus
+   starts one `factory state-dir` process. The module cannot tell a
+   factory process that stopped from a state directory that changed, and
+   a limit on these starts would be one more state in the module. While a
+   factory process answers, a poll starts no process.
 2. It reads `endpoint.json` in the state directory. A factory process that
    starts again thus needs no new session.
 3. It calls `GET /api/v1/project` and `GET /api/v1/tasks` with the token.
@@ -258,7 +261,7 @@ OpenTUI are in [ui-and-stack.md](../references/ui-and-stack.md).
 | Plugin tools for one task, for a stop of one task, and for a verdict | Each tool calls only `ProjectServer` and `TrackerClient`. They have no such method. |
 | A copy of the rules of the state directory in the hooks module of the pane | Two places would hold the rules, and one would go stale. `factory state-dir` gives the answer of `factory/src/config/`. |
 | A command `factory endpoint` that prints the URL and the token | The token would be on a standard output, which a log can keep. The module reads `endpoint.json` itself. |
-| A command `factory status --json` with pause and resume commands, in place of HTTP calls from the pane | Each poll would start a process, and the command line would become a second API. |
+| A command `factory status --json` with pause and resume commands, in place of HTTP calls from the pane | The command line would become a second API. Each poll would also start a process while the factory process answers. The pane starts a process only while no factory process answers. |
 | The task feed and the factory feed in the pane | The pane polls two routes. A feed needs the event stream of the API Server. |
 | A document view that the factory process serves | `ProjectServer` has no document method. |
 
