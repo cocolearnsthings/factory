@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { posix } from "node:path";
 import { absolutePath, type McpHttpServer, type WorkspaceSpec } from "../../../config/types.ts";
+import type { Logger } from "../../../logger/types.ts";
 import { LaunchException, SETUP_COMMAND_LIMIT_MS, type Workspace, type WorkspaceEnvironment } from "../../types.ts";
 import { workspaceKey } from "../key.ts";
 import { startLocalProcess } from "../local-process.ts";
@@ -44,7 +45,9 @@ export function createDevboxEnvironment(options: {
   project: string;
   env: Readonly<Record<string, string>>;
   coderEnv: CoderEnv;
+  logger: Logger;
 }): WorkspaceEnvironment {
+  const { logger } = options;
   let pool: Pool | null = null;
   const changesOfDevboxes = new SerialWorkPerDevbox();
 
@@ -63,7 +66,16 @@ export function createDevboxEnvironment(options: {
       const name = takeDevboxAndRecordItInOneSynchronousStep(keyOnDevbox, devboxSpec);
       createFreeDevboxes(devboxSpec);
       const workspace = workspaceOnDevbox(name, keyOnDevbox, devboxSpec.repo, options.env);
-      await changesOfDevboxes.run(name, () => finishPrepareThatNextPrepareOfKeyRepeatsAfterFailure(workspace, devboxSpec));
+      const startMs = performance.now();
+      const durationMs = (): number => Math.round(performance.now() - startMs);
+      try {
+        const how = await changesOfDevboxes.run(name, () => finishPrepareThatNextPrepareOfKeyRepeatsAfterFailure(workspace, devboxSpec));
+        if (how === "reused") logger.emit("workspace.reused", { task: key, workspace: name, type: "devbox" });
+        else logger.emit("workspace.created", { task: key, workspace: name, type: "devbox", branch: workspace.branch, durationMs: durationMs() });
+      } catch (error) {
+        logger.emit("workspace.create.failed", { task: key, type: "devbox", error: withoutToken(reasonOf(error)), durationMs: durationMs() });
+        throw error;
+      }
       return workspace;
     },
 
@@ -111,6 +123,7 @@ export function createDevboxEnvironment(options: {
       const atEntry = poolFor(purpose);
       if (!isInUse(workspace)) return;
       pool = startReset(atEntry, name);
+      const startMs = performance.now();
       await changesOfDevboxes.run(name, async () => {
         let coderHasDevbox = true;
         try {
@@ -124,6 +137,7 @@ export function createDevboxEnvironment(options: {
           pool = coderHasDevbox ? endReset(poolFor(purpose), name) : remove(poolFor(purpose), name);
         }
       });
+      logger.emit("workspace.removed", { workspace: name, type: "devbox", durationMs: Math.round(performance.now() - startMs) });
     },
   };
 
@@ -151,12 +165,12 @@ export function createDevboxEnvironment(options: {
   async function finishPrepareThatNextPrepareOfKeyRepeatsAfterFailure(
     { key: name, workingDir: repo, branch }: Workspace,
     devboxSpec: DevboxSpec,
-  ): Promise<void> {
+  ): Promise<"created" | "reused"> {
     await makeRunning(name, devboxSpec);
     const earlierPrepareOfKeyCameToItsEnd = (await branchOnDevbox(name, repo, branch)) === "present";
     if (earlierPrepareOfKeyCameToItsEnd) {
       await onDevbox(name, killEachCommand(), `stop the processes of an earlier command on the devbox '${name}'`);
-      return;
+      return "reused";
     }
     await discardRepoChangesAndDeleteSessionFiles(name, repo);
     await coder(
@@ -165,12 +179,13 @@ export function createDevboxEnvironment(options: {
         `'${devboxSpec.baseBranch}' of the remote 'origin'`,
       FETCH_LIMIT_MS,
     );
+    return "created";
   }
 
   async function stopProcessesThatOutliveCoderSsh(name: string, execId: string, program: string): Promise<void> {
     await onDevbox(name, killCommand(execId), `stop the processes of the program '${program}' on the devbox '${name}'`).catch(
       (error: unknown) => {
-        warn(`${reasonOf(error)}. A process of the program can run on the devbox until the next prepare or teardown.`);
+        warn(name, `${reasonOf(error)}. A process of the program can run on the devbox until the next prepare or teardown.`);
       },
     );
   }
@@ -193,7 +208,7 @@ export function createDevboxEnvironment(options: {
           ),
         )
         .catch((error: unknown) => {
-          warn(`${reasonOf(error)}. The pool has one ready devbox less. The prepare call that takes '${name}' creates it.`);
+          warn(name, `${reasonOf(error)}. The pool has one ready devbox less. The prepare call that takes '${name}' creates it.`);
         });
     }
   }
@@ -291,8 +306,8 @@ export function createDevboxEnvironment(options: {
     );
   }
 
-  function warn(message: string): void {
-    console.warn(`[devbox] ${withoutToken(message)}`);
+  function warn(name: string, message: string): void {
+    logger.emit("workspace.devbox.warning", { workspace: name, message: withoutToken(message) });
   }
 
   function withoutToken(text: string): string {

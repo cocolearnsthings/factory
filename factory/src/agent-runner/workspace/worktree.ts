@@ -2,7 +2,8 @@ import { existsSync } from "node:fs";
 import { mkdir, realpath } from "node:fs/promises";
 import { join, sep } from "node:path";
 import { absolutePath, type WorkspaceSpec } from "../../config/types.ts";
-import { LaunchException, SETUP_COMMAND_LIMIT_MS, type WorkspaceEnvironment } from "../types.ts";
+import type { Logger } from "../../logger/types.ts";
+import { LaunchException, SETUP_COMMAND_LIMIT_MS, type Workspace, type WorkspaceEnvironment } from "../types.ts";
 import { workspaceKey } from "./key.ts";
 import { startLocalProcess } from "./local-process.ts";
 
@@ -14,7 +15,8 @@ import { startLocalProcess } from "./local-process.ts";
  * `LaunchException` with the reason `failed`, except a harness program that
  * does not exist.
  */
-export function createWorktreeEnvironment(options: { env: Readonly<Record<string, string>> }): WorkspaceEnvironment {
+export function createWorktreeEnvironment(options: { env: Readonly<Record<string, string>>; logger: Logger }): WorkspaceEnvironment {
+  const { logger } = options;
   let repoOfSetup: string | null = null;
 
   // Do NOT run two `git worktree add` or `git worktree remove` commands at
@@ -48,54 +50,18 @@ export function createWorktreeEnvironment(options: { env: Readonly<Record<string
     },
 
     async prepare(key, workspaceSpec) {
-      const { repo, baseBranch, root } = worktreeSpec(workspaceSpec);
-      const name = workspaceKey(key);
-      const branch = `factory/${name}`;
-      const rootAsGitWorktreeListGivesIt = await realpath(root).catch((error: unknown) => {
-        throw new LaunchException(
-          "failed",
-          `cannot prepare the workspace '${name}': the workspace root '${root}' does not exist. Call setup first. It creates the root.`,
-          { cause: error },
-        );
-      });
-      const workingDir = absolutePath(join(rootAsGitWorktreeListGivesIt, name));
-
-      await inSequence(async () => {
-        const isRecorded = await hasWorktreeRecord(repo, workingDir);
-        if (isRecorded && existsSync(workingDir)) return;
-        // Do NOT use `git worktree prune` for a record with no directory.
-        // It also removes the records of worktrees that the factory did
-        // not make.
-        if (isRecorded) await removeWorktree(repo, workingDir);
-        // Do NOT refuse a branch that has no worktree. A `git worktree add
-        // -b` that failed leaves its branch.
-        const branchExists = (await runGit(repo, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`])).status === 0;
-        if (branchExists) {
-          await git(repo, ["worktree", "add", "--", workingDir, branch], `create the worktree '${workingDir}' on the branch '${branch}'`);
-          return;
-        }
-        await git(
-          repo,
-          ["worktree", "add", "--no-track", "-b", branch, "--", workingDir, await fetchBaseBranch(repo, baseBranch)],
-          `create the worktree '${workingDir}' on the new branch '${branch}' from the base branch '${baseBranch}' of 'origin'`,
-        );
-      });
-
-      return {
-        type: "worktree",
-        key: name,
-        branch,
-        workingDir,
-        startHarnessCommand: (spec) => ({ argv: spec.harness.command, cwd: workingDir, entireEnv: options.env, timeoutMs: null, loopbackPortsOfFactoryMachine: [] }),
-        getWorkspaceHealthCommand: () => ({
-          argv: ["git", "-C", workingDir, "rev-parse", "--is-inside-work-tree"],
-          cwd: workingDir,
-          entireEnv: options.env,
-          timeoutMs: 10_000,
-          loopbackPortsOfFactoryMachine: [],
-        }),
-        setupCommand: (argv) => ({ argv, cwd: workingDir, entireEnv: options.env, timeoutMs: SETUP_COMMAND_LIMIT_MS, loopbackPortsOfFactoryMachine: [] }),
-      };
+      const startMs = performance.now();
+      const durationMs = (): number => Math.round(performance.now() - startMs);
+      try {
+        const { workspace, isNew } = await prepareWorktree(key, workspaceSpec);
+        const { key: name, branch } = workspace;
+        if (isNew) logger.emit("workspace.created", { task: key, workspace: name, type: "worktree", branch, durationMs: durationMs() });
+        else logger.emit("workspace.reused", { task: key, workspace: name, type: "worktree" });
+        return workspace;
+      } catch (error) {
+        logger.emit("workspace.create.failed", { task: key, type: "worktree", error: reasonOf(error), durationMs: durationMs() });
+        throw error;
+      }
     },
 
     async exec(workspace, command) {
@@ -118,12 +84,70 @@ export function createWorktreeEnvironment(options: { env: Readonly<Record<string
         );
       }
       const repo = repoOfSetup;
-      await inSequence(async () => {
-        if (!(await hasWorktreeRecord(repo, workspace.workingDir))) return;
+      const startMs = performance.now();
+      const removed = await inSequence(async () => {
+        if (!(await hasWorktreeRecord(repo, workspace.workingDir))) return false;
         await removeWorktree(repo, workspace.workingDir);
+        return true;
       });
+      if (removed) {
+        logger.emit("workspace.removed", { workspace: workspace.key, type: "worktree", durationMs: Math.round(performance.now() - startMs) });
+      }
     },
   };
+
+  async function prepareWorktree(key: string, workspaceSpec: WorkspaceSpec): Promise<{ workspace: Workspace; isNew: boolean }> {
+    const { repo, baseBranch, root } = worktreeSpec(workspaceSpec);
+    const name = workspaceKey(key);
+    const branch = `factory/${name}`;
+    const rootAsGitWorktreeListGivesIt = await realpath(root).catch((error: unknown) => {
+      throw new LaunchException(
+        "failed",
+        `cannot prepare the workspace '${name}': the workspace root '${root}' does not exist. Call setup first. It creates the root.`,
+        { cause: error },
+      );
+    });
+    const workingDir = absolutePath(join(rootAsGitWorktreeListGivesIt, name));
+
+    const isNew = await inSequence(async () => {
+      const isRecorded = await hasWorktreeRecord(repo, workingDir);
+      if (isRecorded && existsSync(workingDir)) return false;
+      // Do NOT use `git worktree prune` for a record with no directory.
+      // It also removes the records of worktrees that the factory did
+      // not make.
+      if (isRecorded) await removeWorktree(repo, workingDir);
+      // Do NOT refuse a branch that has no worktree. A `git worktree add
+      // -b` that failed leaves its branch.
+      const branchExists = (await runGit(repo, ["show-ref", "--verify", "--quiet", `refs/heads/${branch}`])).status === 0;
+      if (branchExists) {
+        await git(repo, ["worktree", "add", "--", workingDir, branch], `create the worktree '${workingDir}' on the branch '${branch}'`);
+        return true;
+      }
+      await git(
+        repo,
+        ["worktree", "add", "--no-track", "-b", branch, "--", workingDir, await fetchBaseBranch(repo, baseBranch)],
+        `create the worktree '${workingDir}' on the new branch '${branch}' from the base branch '${baseBranch}' of 'origin'`,
+      );
+      return true;
+    });
+
+    const workspace: Workspace = {
+      type: "worktree",
+      key: name,
+      branch,
+      workingDir,
+      startHarnessCommand: (spec) => ({ argv: spec.harness.command, cwd: workingDir, entireEnv: options.env, timeoutMs: null, loopbackPortsOfFactoryMachine: [] }),
+      getWorkspaceHealthCommand: () => ({
+        argv: ["git", "-C", workingDir, "rev-parse", "--is-inside-work-tree"],
+        cwd: workingDir,
+        entireEnv: options.env,
+        timeoutMs: 10_000,
+        loopbackPortsOfFactoryMachine: [],
+      }),
+      setupCommand: (argv) => ({ argv, cwd: workingDir, entireEnv: options.env, timeoutMs: SETUP_COMMAND_LIMIT_MS, loopbackPortsOfFactoryMachine: [] }),
+    };
+    return { workspace, isNew };
+  }
 }
 
 /** Gives the ref of the base branch as `origin` has it now. */

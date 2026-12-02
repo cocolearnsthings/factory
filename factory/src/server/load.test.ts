@@ -97,7 +97,7 @@ async function _makeFactory(name: string) {
   const tracker = createFileTracker(config.tracker, nullLogger);
   const store = createFileStore(config.stateDir);
   const fixture = makeFakeAgentRuntime({ root: join(made.root, "fixture-workspaces"), plan: () => "hang" });
-  const environment = createWorktreeEnvironment({ env: made.env });
+  const environment = createWorktreeEnvironment({ env: made.env, logger: nullLogger });
   await environment.setup({ workspace: config.workspace, harness: config.harness, agent: config.agent });
   const taskDriver = createTaskDriver({ config, tracker, runtime: { ...fixture.runtime, environment }, store, logger: nullLogger });
   const orchestrator = createOrchestrator({ taskDriver, store, logger: nullLogger });

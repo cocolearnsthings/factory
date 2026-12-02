@@ -277,6 +277,21 @@ describe("a failure", () => {
       nextAttempt: expect.any(String),
     });
     expect(rig.opsOf("FAC-1")).toEqual(["prepare", "exec", "exec"]);
+    expect(rig.logger.records.filter(({ event }) => event.startsWith("workspace.command."))).toEqual([
+      { event: "workspace.command.finished", fields: { task: "FAC-1", workspace: "FAC-1", name: "health", exitCode: 0, durationMs: expect.any(Number) } },
+      {
+        event: "workspace.command.failed",
+        fields: {
+          task: "FAC-1",
+          workspace: "FAC-1",
+          name: "setup",
+          exitCode: 3,
+          signal: null,
+          outputTail: "no file ~/hello.env",
+          durationMs: expect.any(Number),
+        },
+      },
+    ]);
     rig.project.pass();
   });
 

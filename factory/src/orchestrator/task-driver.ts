@@ -314,22 +314,28 @@ class Driver implements TaskDriver {
 
   private async prepare(key: string, shutdown: AbortSignal): Promise<Workspace> {
     const workspace = await this.runtime.environment.prepare(key, this.config.workspace);
-    await this.runToEnd(workspace, workspace.getWorkspaceHealthCommand(), "health command", shutdown);
+    await this.runToEnd(key, workspace, workspace.getWorkspaceHealthCommand(), "health", shutdown);
     const { setupCommand } = this.config.workspace;
-    if (setupCommand !== null) await this.runToEnd(workspace, workspace.setupCommand(setupCommand), "setup command", shutdown);
+    if (setupCommand !== null) await this.runToEnd(key, workspace, workspace.setupCommand(setupCommand), "setup", shutdown);
     return workspace;
   }
 
-  private async runToEnd(workspace: Workspace, command: Command, name: string, shutdown: AbortSignal): Promise<void> {
+  private async runToEnd(key: string, workspace: Workspace, command: Command, name: "health" | "setup", shutdown: AbortSignal): Promise<void> {
+    const startMs = performance.now();
     const connection = await this.runtime.environment.exec(workspace, command);
     void connection.writable.close().catch(() => {});
     // Do NOT cancel `readable`. The kernel ends a command that writes to a closed stream with SIGPIPE.
     const [end, log] = await Promise.all([connection.ended(), new Response(connection.log).text(), new Response(connection.readable).text()]);
     if (shutdown.aborted) throw stoppedDuringLaunch(workspace);
+    const facts = { task: key, workspace: workspace.key, name, durationMs: Math.round(performance.now() - startMs) };
     if (end.exitCode !== 0) {
+      const lastCharsOfTheOutputInTheLog = 2000;
+      const outputTail = log.trim().slice(-lastCharsOfTheOutputInTheLog);
+      this.logger.emit("workspace.command.failed", { ...facts, exitCode: end.exitCode, signal: end.signal, outputTail });
       const how = end.exitCode === null ? `the signal ${end.signal}` : `the status ${end.exitCode}`;
-      throw new LaunchException("failed", `the ${name} of the workspace '${workspace.key}' ended with ${how}: ${log.trim()}`);
+      throw new LaunchException("failed", `the ${name} command of the workspace '${workspace.key}' ended with ${how}: ${log.trim()}`);
     }
+    this.logger.emit("workspace.command.finished", { ...facts, exitCode: end.exitCode });
   }
 
   private branchesOf(workspace: Workspace): Branches {

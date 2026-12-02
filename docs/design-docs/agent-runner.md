@@ -159,8 +159,8 @@ export type RequestedStatus = 'needsInput' | 'done';
 | Function | File |
 | --- | --- |
 | `createLauncher(environment: WorkspaceEnvironment, adapters: Record<HarnessType, HarnessAdapter>, workspaceFiles: WorkspaceFiles): Launcher` | `factory/src/agent-runner/launcher.ts` |
-| `createWorktreeEnvironment(options: { env: Readonly<Record<string, string>> }): WorkspaceEnvironment` | `factory/src/agent-runner/workspace/worktree.ts` |
-| `createDevboxEnvironment(options: { project: string; env: Readonly<Record<string, string>>; coderEnv: CoderEnv }): WorkspaceEnvironment` | `factory/src/agent-runner/workspace/devbox/index.ts` |
+| `createWorktreeEnvironment(options: { env: Readonly<Record<string, string>>; logger: Logger }): WorkspaceEnvironment` | `factory/src/agent-runner/workspace/worktree.ts` |
+| `createDevboxEnvironment(options: { project: string; env: Readonly<Record<string, string>>; coderEnv: CoderEnv; logger: Logger }): WorkspaceEnvironment` | `factory/src/agent-runner/workspace/devbox/index.ts` |
 | `claudeAdapter: HarnessAdapter` | `factory/src/agent-runner/harness/claude/index.ts` |
 | `codexAdapter: HarnessAdapter` | `factory/src/agent-runner/harness/codex/index.ts` |
 | `startLocalProcess(command: Command): Connection` | `factory/src/agent-runner/workspace/local-process.ts` |
@@ -348,7 +348,8 @@ is a `LaunchException` with `failed`.
 **The pool.** A devbox in the pool is free, in use, or in reset. The pool
 creates devboxes so that `poolSize` are free and the total stays at or below
 `maxWorkspaces`. `prepare` does not give out a devbox in reset. The pool
-state is in memory. A creation of a free devbox that fails writes a warning,
+state is in memory. A creation of a free devbox that fails emits
+`workspace.devbox.warning`,
 and the `prepare` call that takes the name creates the devbox.
 
 **The name of a devbox.** A name is `factory-<6 hexadecimal characters>-<number>`.

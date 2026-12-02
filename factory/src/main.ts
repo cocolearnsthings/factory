@@ -78,8 +78,8 @@ async function runFactory(projectDir: string): Promise<void> {
     const env = envWithoutCoderCredential(process.env);
     const environment =
       config.workspace.type === "devbox"
-        ? createDevboxEnvironment({ project: config.project, env, coderEnv: coderEnvOf(config.workspace.coderUrl, process.env) })
-        : createWorktreeEnvironment({ env });
+        ? createDevboxEnvironment({ project: config.project, env, coderEnv: coderEnvOf(config.workspace.coderUrl, process.env), logger })
+        : createWorktreeEnvironment({ env, logger });
     await environment.setup({ workspace: config.workspace, harness: config.harness, agent: config.agent });
     const launch = createLauncher(environment, { claude: claudeAdapter, codex: codexAdapter }, config.workspaceFiles);
     const trackerTools = await startTrackerToolServer(tracker, logger);

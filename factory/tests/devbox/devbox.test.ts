@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { hostname } from "node:os";
 import type { Spec, WorkspaceSpec } from "../../src/config/types.ts";
+import { nullLogger } from "../../src/logger/index.ts";
 import { LaunchException, type Workspace, type WorkspaceEnvironment } from "../../src/agent-runner/types.ts";
 import { deleteArgs } from "../../src/agent-runner/workspace/devbox/coder-cli.ts";
 import { type CoderEnv, coderEnvOf } from "../../src/agent-runner/workspace/devbox/coder-env.ts";
@@ -12,7 +13,7 @@ describe("the devbox environment on a real Coder deployment", () => {
     "a key gets a devbox with the repository of the spec on its branch, reaches a port of this machine from it, keeps it, and gives it back to the pool with no change of the key for the next key",
     async () => {
       const { coderEnv, workspaceSpec } = _deployment();
-      const environment = createDevboxEnvironment({ project: PROJECT, env: ENV, coderEnv });
+      const environment = createDevboxEnvironment({ project: PROJECT, env: ENV, coderEnv, logger: nullLogger });
       const run = crypto.randomUUID().slice(0, 8);
       const firstKey = `devbox-test-${run}-1`;
       const secondKey = `devbox-test-${run}-2`;
@@ -104,6 +105,7 @@ describe("the devbox environment on a real Coder deployment", () => {
       project: PROJECT,
       env: {},
       coderEnv: coderEnvOf(coderUrl, { PATH: process.env.PATH, CODER_API_TOKEN: token }),
+      logger: nullLogger,
     });
 
     const error = await environment

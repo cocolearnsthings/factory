@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { absolutePath, type McpHttpServer, type Spec, type WorkspaceSpec } from "../../../config/types.ts";
+import { nullLogger } from "../../../logger/index.ts";
 import { LaunchException, type Workspace } from "../../types.ts";
 import { createDevboxEnvironment, workspaceOnDevbox } from "./index.ts";
 
 describe("setup", () => {
   test("setup and prepare fail for a workspace spec of a different type and name the type", async () => {
-    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: CODER_ENV });
+    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: CODER_ENV, logger: nullLogger });
     const worktree: WorkspaceSpec = { type: "worktree", repo: "/repo", baseBranch: "main", setupCommand: null, root: "/root" };
 
     for (const call of [() => environment.setup({ ...SPEC, workspace: worktree }), () => environment.prepare("FAC-1", worktree)]) {
@@ -20,7 +21,7 @@ describe("setup", () => {
 
 describe("before setup", () => {
   test("prepare and teardown fail before setup and say that setup comes first", async () => {
-    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: CODER_ENV });
+    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: CODER_ENV, logger: nullLogger });
 
     for (const call of [() => environment.prepare("FAC-1", DEVBOX), () => environment.teardown(WORKSPACE)]) {
       const error = await _rejection(call());
@@ -31,7 +32,7 @@ describe("before setup", () => {
   });
 
   test("exec fails for a workspace that prepare did not give, and names the devbox and the program", async () => {
-    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: CODER_ENV });
+    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: CODER_ENV, logger: nullLogger });
 
     const error = await _rejection(
       environment.exec(WORKSPACE, { argv: ["git", "status"], cwd: WORKSPACE.workingDir, entireEnv: {}, timeoutMs: null, loopbackPortsOfFactoryMachine: [] }),
@@ -44,7 +45,7 @@ describe("before setup", () => {
   });
 
   test("exec fails for a command with an empty argv", async () => {
-    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: CODER_ENV });
+    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: CODER_ENV, logger: nullLogger });
 
     const error = await _rejection(environment.exec(WORKSPACE, { argv: [], cwd: WORKSPACE.workingDir, entireEnv: {}, timeoutMs: null, loopbackPortsOfFactoryMachine: [] }));
 

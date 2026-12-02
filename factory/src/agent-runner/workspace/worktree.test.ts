@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, symlink, write
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { absolutePath, PATH_PART_PATTERN, type Spec, type WorkspaceSpec } from "../../config/types.ts";
+import { memoryLogger, nullLogger } from "../../logger/index.ts";
 import { type Command, type Connection, LaunchException, type Workspace, type WorkspaceEnvironment } from "../types.ts";
 import { workspaceKey } from "./key.ts";
 import { createWorktreeEnvironment } from "./worktree.ts";
@@ -11,7 +12,7 @@ import { createWorktreeEnvironment } from "./worktree.ts";
 describe("setup", () => {
   test("setup creates the root, and a second call changes nothing", async () => {
     const { repo, root, spec } = await _makeRepo();
-    const environment = createWorktreeEnvironment({ env: ENV });
+    const environment = createWorktreeEnvironment({ env: ENV, logger: nullLogger });
     const refs = _refs(repo);
 
     await environment.setup(spec);
@@ -24,7 +25,7 @@ describe("setup", () => {
 
   test("setup on a directory that is not a repository fails with the path", async () => {
     const { outside, root, spec, workspaceSpec } = await _makeRepo();
-    const environment = createWorktreeEnvironment({ env: ENV });
+    const environment = createWorktreeEnvironment({ env: ENV, logger: nullLogger });
 
     const error = await _rejection(environment.setup({ ...spec, workspace: { ...workspaceSpec, repo: outside } }));
 
@@ -37,7 +38,7 @@ describe("setup", () => {
 
   test("setup with a base branch that `origin` does not have fails with the branch and the repository", async () => {
     const { repo, root, spec, workspaceSpec } = await _makeRepo();
-    const environment = createWorktreeEnvironment({ env: ENV });
+    const environment = createWorktreeEnvironment({ env: ENV, logger: nullLogger });
     _git(repo, ["branch", "only-local"]);
 
     const error = await _rejection(environment.setup({ ...spec, workspace: { ...workspaceSpec, baseBranch: "only-local" } }));
@@ -50,7 +51,7 @@ describe("setup", () => {
 
   test("setup on a repository with no remote `origin` fails and gives the command that adds the remote", async () => {
     const { repo, root, spec } = await _makeRepo();
-    const environment = createWorktreeEnvironment({ env: ENV });
+    const environment = createWorktreeEnvironment({ env: ENV, logger: nullLogger });
     _git(repo, ["remote", "remove", "origin"]);
 
     const error = await _rejection(environment.setup(spec));
@@ -303,7 +304,7 @@ describe("prepare", () => {
 
   test("prepare before setup fails and names the root", async () => {
     const { root, workspaceSpec } = await _makeRepo();
-    const environment = createWorktreeEnvironment({ env: ENV });
+    const environment = createWorktreeEnvironment({ env: ENV, logger: nullLogger });
 
     const error = await _rejection(environment.prepare("FAC-1", workspaceSpec));
 
@@ -317,7 +318,7 @@ describe("the workspace", () => {
   test("startHarnessCommand gives the harness command in the worktree with the variables of the environment", async () => {
     const { spec, workspaceSpec } = await _makeRepo();
     const env = { PATH: ENV.PATH, OF_ENVIRONMENT: "yes" };
-    const environment = createWorktreeEnvironment({ env });
+    const environment = createWorktreeEnvironment({ env, logger: nullLogger });
     await environment.setup(spec);
 
     const workspace = await environment.prepare("FAC-1", workspaceSpec);
@@ -498,6 +499,41 @@ describe("exec", () => {
   });
 });
 
+describe("the log", () => {
+  test("the log gets `workspace.created` with a duration, `workspace.reused` for the second prepare, and `workspace.removed`", async () => {
+    const { spec, workspaceSpec } = await _makeRepo();
+    const logger = memoryLogger();
+    const environment = createWorktreeEnvironment({ env: ENV, logger });
+    await environment.setup(spec);
+
+    const workspace = await environment.prepare("FAC-1", workspaceSpec);
+    await environment.prepare("FAC-1", workspaceSpec);
+    await environment.teardown(workspace);
+    await environment.teardown(workspace);
+
+    expect(logger.records).toEqual([
+      {
+        event: "workspace.created",
+        fields: { task: "FAC-1", workspace: "FAC-1", type: "worktree", branch: "factory/FAC-1", durationMs: expect.any(Number) },
+      },
+      { event: "workspace.reused", fields: { task: "FAC-1", workspace: "FAC-1", type: "worktree" } },
+      { event: "workspace.removed", fields: { workspace: "FAC-1", type: "worktree", durationMs: expect.any(Number) } },
+    ]);
+  });
+
+  test("the log gets `workspace.create.failed` with the error when prepare fails", async () => {
+    const { workspaceSpec } = await _makeRepo();
+    const logger = memoryLogger();
+    const environment = createWorktreeEnvironment({ env: ENV, logger });
+
+    const error = await _rejection(environment.prepare("FAC-1", workspaceSpec));
+
+    expect(logger.records).toEqual([
+      { event: "workspace.create.failed", fields: { task: "FAC-1", type: "worktree", error: error.message, durationMs: expect.any(Number) } },
+    ]);
+  });
+});
+
 describe("teardown", () => {
   test("teardown removes the directory and the worktree record, and keeps the branch", async () => {
     const { environment, repo, root, workspaceSpec } = await _makeProject();
@@ -560,7 +596,7 @@ describe("teardown", () => {
   test("teardown of a new environment removes the worktree that an earlier environment prepared", async () => {
     const { environment, repo, spec, workspaceSpec } = await _makeProject();
     const workspace = await environment.prepare("FAC-1", workspaceSpec);
-    const afterRestart = createWorktreeEnvironment({ env: ENV });
+    const afterRestart = createWorktreeEnvironment({ env: ENV, logger: nullLogger });
     await afterRestart.setup(spec);
 
     await afterRestart.teardown(workspace);
@@ -574,7 +610,7 @@ describe("teardown", () => {
     const { environment, workspaceSpec } = await _makeProject();
     const workspace = await environment.prepare("FAC-1", workspaceSpec);
 
-    const error = await _rejection(createWorktreeEnvironment({ env: ENV }).teardown(workspace));
+    const error = await _rejection(createWorktreeEnvironment({ env: ENV, logger: nullLogger }).teardown(workspace));
 
     expect(error.reason).toBe("failed");
     expect(error.message).toContain("setup");
@@ -664,7 +700,7 @@ async function _makeRepo() {
 
 async function _makeProject() {
   const made = await _makeRepo();
-  const environment = createWorktreeEnvironment({ env: ENV });
+  const environment = createWorktreeEnvironment({ env: ENV, logger: nullLogger });
   await environment.setup(made.spec);
   return { ...made, environment };
 }

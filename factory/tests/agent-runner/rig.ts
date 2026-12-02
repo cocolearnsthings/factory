@@ -56,7 +56,7 @@ export async function makeRig(options: { name: string; tasks: readonly string[] 
   const tracker = createFileTracker({ dir: project.trackerDir, idPrefix: "FAC" }, nullLogger);
   const trackerTools = await startTrackerToolServer(tracker, nullLogger);
   project.onClose(() => trackerTools.stop());
-  const environment = createWorktreeEnvironment({ env: project.env });
+  const environment = createWorktreeEnvironment({ env: project.env, logger: nullLogger });
   const launch = createLauncher(environment, { claude: claudeAdapter, codex: codexAdapter }, { blueprints: [], agents: [], skills: [] });
 
   const withoutUserSettingsOfTheMachine = ["--setting-sources", "project"];
