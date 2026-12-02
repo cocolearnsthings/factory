@@ -170,6 +170,31 @@ describe("the log of the devbox environment", () => {
     ]);
     expect(JSON.stringify(logger.records)).not.toContain(TOKEN);
   });
+
+  test("a program whose processes the `coder` program does not stop gives one warning without the API token", async () => {
+    const coder = _makeFakeCoder();
+    const logger = memoryLogger();
+    const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: coder.env, logger });
+    await environment.setup({ ...SPEC, workspace: NO_FREE_DEVBOX });
+    const workspace = await environment.prepare("FAC-1", NO_FREE_DEVBOX);
+    coder.refuseEachKill();
+
+    const connection = await environment.exec(workspace, workspace.getWorkspaceHealthCommand());
+    await connection.ended();
+
+    expect(logger.records.filter(({ event }) => event === "workspace.devbox.warning")).toEqual([
+      {
+        event: "workspace.devbox.warning",
+        fields: {
+          workspace: workspace.key,
+          message: expect.stringMatching(
+            /the token <CODER_API_TOKEN> cannot stop a process\. A process of the program can run on the devbox until the next prepare or teardown\./,
+          ),
+        },
+      },
+    ]);
+    expect(JSON.stringify(logger.records)).not.toContain(TOKEN);
+  });
 });
 
 const fakeCoderDirs: string[] = [];
@@ -181,7 +206,7 @@ afterEach(() => {
  * A `coder` program that keeps the status of each devbox in a file. A devbox
  * has the branch of a key after the remote command that makes the branch.
  */
-function _makeFakeCoder(): { env: typeof CODER_ENV; refuseEachCreate(): void } {
+function _makeFakeCoder(): { env: typeof CODER_ENV; refuseEachCreate(): void; refuseEachKill(): void } {
   const directory = mkdtempSync(join(tmpdir(), "factory-fake-coder-"));
   fakeCoderDirs.push(directory);
   const program = `#!/bin/sh
@@ -204,6 +229,8 @@ case "$1" in
   stop) echo stopped > "$state/devbox-$last" ;;
   ssh)
     case "$last" in
+      *kill?-KILL*)
+        if [ -e "$state/refuse-kill" ]; then echo "the token $CODER_SESSION_TOKEN cannot stop a process" >&2; exit 1; fi ;;
       *show-ref*) [ -e "$state/branch" ] || exit ${BRANCH_ABSENT_STATUS} ;;
       *--no-track*) touch "$state/branch" ;;
       *update-ref*) rm -f "$state/branch" ;;
@@ -216,6 +243,7 @@ esac
   return {
     env: { ...CODER_ENV, PATH: `${directory}:${CODER_ENV.PATH}` },
     refuseEachCreate: () => writeFileSync(join(directory, "refuse-create"), ""),
+    refuseEachKill: () => writeFileSync(join(directory, "refuse-kill"), ""),
   };
 }
 
