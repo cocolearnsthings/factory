@@ -10,12 +10,13 @@
     "check:leftovers": "bun scripts/check-leftovers.ts",
     "check:package": "bun scripts/check-package.ts",
     "check:docs": "bun scripts/check-docs.ts --paths",
+    "check:plugin": "claude plugin validate ../plugin && claude plugin test ../plugin",
     "test": "bun run build && bun test --parallel ./scripts ./src ./tests/support ./tests/fixtures ./tests/agent-runner ./tests/blueprints ../demo",
     "test:devbox": "bun test ./tests/devbox",
     "demo": "bun run build && bun ../demo/run.ts",
     "demo:setup": "bun run build && bun ../demo/setup.ts",
     "screenshots": "bun ../demo/screenshots.ts",
-    "check": "bun run typecheck && bun run check:imports && bun run check:leftovers && bun run check:docs && bun run test && bun run demo"
+    "check": "bun run typecheck && bun run check:imports && bun run check:leftovers && bun run check:docs && bun run check:plugin && bun run test && bun run demo"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
