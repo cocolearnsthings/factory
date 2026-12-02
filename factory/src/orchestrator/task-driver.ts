@@ -380,14 +380,21 @@ class Driver implements TaskDriver {
       workspace,
       session,
       end: null,
-      stream: this.readStream(key, facts, info, session.start(prompt)).then((end) => {
+      stopRequested: false,
+      stream: this.readStream(key, facts, info, session.start(prompt), () => run.stopRequested).then((end) => {
         run.end = end;
       }),
     };
     this.runs.set(key, run);
   }
 
-  private async readStream(key: string, facts: SessionFacts, info: SessionInfo, stream: AsyncIterable<AgentEvent[]>): Promise<SessionEnd> {
+  private async readStream(
+    key: string,
+    facts: SessionFacts,
+    info: SessionInfo,
+    stream: AsyncIterable<AgentEvent[]>,
+    factoryStoppedTheSession: () => boolean,
+  ): Promise<SessionEnd> {
     const modelOfAgent = new Map<string, string>();
     const log = { task: key, session: facts.sessionId };
     const startMs = performance.now();
@@ -453,7 +460,7 @@ class Driver implements TaskDriver {
     this.logger.emit("session.ended", {
       ...log,
       harness: facts.harness,
-      outcome: end.error === null ? "finished" : "errored",
+      outcome: end.error === null ? "finished" : factoryStoppedTheSession() ? "stopped" : "errored",
       error: end.error,
       ...total,
       durationMs: Math.round(performance.now() - startMs),
@@ -464,7 +471,10 @@ class Driver implements TaskDriver {
   private async stopSession(key: string, run: Run, reason: string): Promise<void> {
     const refused = (error: unknown): void =>
       this.logger.emit("session.stop.failed", { task: key, session: run.session.sessionId, error: messageOf(error) });
-    if (run.end === null) await run.session.cancel(reason).catch(refused);
+    if (run.end === null) {
+      run.stopRequested = true;
+      await run.session.cancel(reason).catch(refused);
+    }
     await run.session.close().catch(refused);
     await run.stream;
     this.runs.delete(key);
@@ -599,6 +609,7 @@ interface Run {
   workspace: Workspace;
   session: AgentSession;
   end: SessionEnd | null;
+  stopRequested: boolean;
   stream: Promise<void>;
 }
 

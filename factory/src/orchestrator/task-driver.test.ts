@@ -899,6 +899,25 @@ describe("recover and shutdown", () => {
     rig.project.pass();
   });
 
+  test("a session that Factory stops ends in the log with the outcome `stopped` and the reason of the stop", async () => {
+    const rig = await _makeRig({ name: "driver-stop-outcome", tasks: ["FAC-1", "FAC-3", "FAC-4"], script: { plan: (key) => (key === "FAC-4" ? "failRun" : "hang") } });
+    await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running" && rig.liveStatusOf("FAC-3") === "running", "the tasks FAC-1 and FAC-3 are running");
+    const endOf = (task: string) => rig.logger.records.findLast(({ event, fields }) => event === "session.ended" && fields.task === task)?.fields;
+    await _beatUntil(rig, () => endOf("FAC-4") !== undefined, "the session of FAC-4 failed");
+
+    rig.move("FAC-1", "cancelled");
+    await rig.taskDriver.run();
+    await rig.taskDriver.shutdown();
+
+    expect(endOf("FAC-1")).toMatchObject({
+      outcome: "stopped",
+      error: "the session was cancelled: the task has the status 'cancelled' and the owner 'driver-stop-outcome'",
+    });
+    expect(endOf("FAC-3")).toMatchObject({ outcome: "stopped", error: "the session was cancelled: the factory stops" });
+    expect(endOf("FAC-4")).toMatchObject({ outcome: "errored", error: "fake agent runtime: the agent of 'FAC-4' failed" });
+    rig.project.pass();
+  });
+
   test("a session that refuses to close gives a warning, and the stop continues", async () => {
     const rig = await _makeRig({ name: "driver-close-fails", tasks: ["FAC-1"], script: { plan: () => "hang" } });
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");

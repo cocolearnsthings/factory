@@ -68,7 +68,7 @@ export interface Events {
     task: string;
     session: string;
     harness: string;
-    outcome: "finished" | "errored";
+    outcome: "finished" | "errored" | "stopped";
     error: string | null;
     turns: number;
     tokensIn: number;

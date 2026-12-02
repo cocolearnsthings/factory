@@ -135,7 +135,8 @@ harness and model.
 | The harness program does not start | `session.start.failed` with `reason=harnessMissing` | Install the program of `harness.command`, or correct the key |
 | The session does not start | `session.start.failed` with `reason=failed` and `error` | `harness.stderr` of the same task |
 | The harness program ends during the session | `harness.exited` with `exit=error` or `exit=signal`, then `session.ended` with `outcome=errored` | `harness.stderr` has each line of its error output |
-| The session ends with an error | `session.ended` with `error` | `session.turn.completed` with `stopReason`: `maxTurns`, `budgetExhausted`, or `failed` |
+| The session ends with an error | `session.ended` with `outcome=errored` and `error` | `session.turn.completed` with `stopReason`: `maxTurns`, `budgetExhausted`, or `failed` |
+| Factory stopped the session | `session.ended` with `outcome=stopped` | `error` has the reason: the factory process stopped, or the task left the project |
 | A session uses too many tokens | `session.turn.completed` with `tokensIn`, `tokensOut`, and `costUsd` for each turn | `session.ended` has the totals |
 | A subagent fails | `agent.errored` with `agent` and `error` | The transcript of the harness |
 | Factory cannot stop a session | `session.stop.failed` with `error` | The process list for the session id |

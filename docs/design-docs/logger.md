@@ -124,12 +124,17 @@ The key has no `path`, no `level`, and no `headers`. No stated need uses one.
 for a subagent. The start and the end of the lead agent are `session.started`
 and `session.ended`.
 
+The `outcome` of `session.ended` is `stopped` when Factory stopped the
+session: the factory process stops, a human moved the task, or the tracker
+does not have the task. Its `error` then has the reason of the stop. The
+outcome `errored` is for a session that failed with no stop.
+
 | Event | Level | Fields | Emitted by |
 | --- | --- | --- | --- |
 | `session.started` | info | `task`, `session`, `workspace`, `harness`, `model`, `durationMs` | Task driver |
 | `session.start.failed` | error | `task`, `harness`, `reason`, `error` | Task driver |
 | `session.turn.completed` | info | `task`, `session`, `harness`, `model`, `stopReason`, `tokensIn`, `tokensOut`, `costUsd`, `durationMs` | Task driver |
-| `session.ended` | info | `task`, `session`, `harness`, `outcome` (`finished` or `errored`), `error`, `turns`, `tokensIn`, `tokensOut`, `costUsd`, `durationMs` | Task driver |
+| `session.ended` | info | `task`, `session`, `harness`, `outcome` (`finished`, `errored`, or `stopped`), `error`, `turns`, `tokensIn`, `tokensOut`, `costUsd`, `durationMs` | Task driver |
 | `session.stop.failed` | warn | `task`, `session`, `error` | Task driver |
 | `agent.started` | info | `task`, `session`, `agent` | Task driver |
 | `agent.finished` | info | `task`, `session`, `agent` | Task driver |
