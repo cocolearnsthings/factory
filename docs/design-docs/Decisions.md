@@ -188,7 +188,7 @@ selects a blueprint.
 | `ui-4` | A Claude plugin is a client beside the two pages. | [ui.md](ui.md) | human lead |
 | `ui-5` | The tracker UI calls `TrackerClient` in its own process. No tracker server process exists. | [ui.md](ui.md) | planner, not confirmed |
 | `ui-6` | One executable, `factory`, in TypeScript on Bun, with the commands `run`, `ui`, `tracker`, and `mcp`. | [ui.md](ui.md) | planner, not confirmed |
-| `ui-7` | `factory run` in a terminal shows the factory UI on the `ProjectServer` of its own process and writes its log to `factory.log` in the state directory. `q`, Ctrl+C, SIGTERM, and SIGINT stop the factory process with the exit status 0. With no terminal, `factory run` shows no UI. `factory ui` is a client of a factory process that runs, for a second terminal. | [ui.md](ui.md) | planner, not confirmed |
+| `ui-7` | `factory run` in a terminal shows the factory UI on the `ProjectServer` of its own process. `q`, Ctrl+C, SIGTERM, and SIGINT stop the factory process with the exit status 0. With no terminal, `factory run` shows no UI. `factory ui` is a client of a factory process that runs, for a second terminal. | [ui.md](ui.md) | planner, not confirmed |
 | `ui-8` | The factory UI reads `listTasks()` at its start, after each event of the factory feed, and each second. | [ui.md](ui.md) | planner, not confirmed |
 | `ui-9` | The plugin has four tools: `factory_status`, `factory_pause`, `factory_resume`, `factory_create_task`. | [ui.md](ui.md) | planner, not confirmed |
 | `ui-10` | The tracker UI has six columns, one for each status. | [ui.md](ui.md) | planner, not confirmed |

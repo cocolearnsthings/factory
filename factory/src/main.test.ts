@@ -7,6 +7,7 @@ import { FACTORY_EXECUTABLE, makeProject, PACKAGE_ROOT, type Project } from "../
 import { readTask, writeTask } from "../tests/support/tasks.ts";
 import { Terminal } from "../tests/support/terminal.ts";
 import { until } from "../tests/support/wait.ts";
+import type { LoggerSpec } from "./logger/types.ts";
 import { connectProject } from "./server/client.ts";
 import { createFileStore } from "./storage/file-store.ts";
 
@@ -272,8 +273,11 @@ describe("factory run", () => {
       const logFile = join(project.stateDir, "factory.log");
       expect(statSync(logFile).mode & 0o777).toBe(0o600);
       const log = readFileSync(logFile, "utf8").split("\n");
-      expect(log).toContainEqual(expect.stringMatching(new RegExp(`^\\S+Z factory: the factory process ${pid} of the project 'run-terminal' runs\\.`)));
-      expect(log).toContainEqual(expect.stringMatching(/^\S+Z factory: the factory process of the project 'run-terminal' stops\.$/));
+      expect(log).toContainEqual(
+        expect.stringMatching(new RegExp(`^\\S+Z info factory\\.started pid=${pid} project=run-terminal logger=file url=http://127\\.0\\.0\\.1:\\d+$`)),
+      );
+      expect(log).toContainEqual(expect.stringMatching(new RegExp(`^\\S+Z info factory\\.stopped pid=${pid} durationMs=\\d+$`)));
+      expect(await terminal.text()).toContain(`factory: the log of the factory process is ${logFile}`);
       project.pass();
     },
     TEST_LIMIT_MS,
@@ -316,8 +320,91 @@ describe("factory run", () => {
       expect(screens.filter((screen) => screen.includes("Tasks of run-token")).length).toBeGreaterThan(0);
       expect(screens.filter((screen) => screen.includes("factory  run-token")).length).toBeGreaterThan(0);
       expect(screens.filter((screen) => screen.includes(token))).toEqual([]);
-      expect(log).toContain("the project 'run-token' runs.");
+      expect(log).toContain("info factory.started ");
       expect(log.split("\n").filter((line) => line.includes(token))).toEqual([]);
+      project.pass();
+    },
+    TEST_LIMIT_MS,
+  );
+
+  test(
+    "with no terminal and no `logger` key, the start line and the stop line are on the standard error, and factory.log has the records",
+    async () => {
+      const project = await _makeProject("run-log-file", "FAC-1");
+      const factory = await startFactoryProcess(project);
+
+      expect(await factory.stop()).toBe(0);
+
+      const logFile = join(project.stateDir, "factory.log");
+      const standardError = factory.log();
+      expect(standardError).toContain(`factory: the factory process ${factory.pid} of the project 'run-log-file' runs.`);
+      expect(standardError).toContain(`Log: ${logFile}.`);
+      expect(standardError).toContain("factory: the factory process of the project 'run-log-file' stops.");
+      expect(standardError).not.toContain("factory.started");
+      const events = readFileSync(logFile, "utf8")
+        .trimEnd()
+        .split("\n")
+        .map((line) => line.split(" ")[2]);
+      expect(events).toContain("factory.started");
+      expect(events.filter((event) => event !== "metrics").at(-1)).toBe("factory.stopped");
+      project.pass();
+    },
+    TEST_LIMIT_MS,
+  );
+
+  test(
+    "the logger `jsonl` writes factory.log.jsonl for the user only, with one JSON object for each line, and no factory.log",
+    async () => {
+      const project = await _makeProject("run-log-jsonl", "FAC-1", { type: "jsonl" });
+      const factory = await startFactoryProcess(project);
+
+      expect(await factory.stop()).toBe(0);
+
+      const logFile = join(project.stateDir, "factory.log.jsonl");
+      expect(statSync(logFile).mode & 0o777).toBe(0o600);
+      const records = readFileSync(logFile, "utf8")
+        .trimEnd()
+        .split("\n")
+        .map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(records).toContainEqual(expect.objectContaining({ level: "info", component: "factory", event: "factory.started", pid: factory.pid, logger: "jsonl" }));
+      expect(records.filter((record) => record.level !== "metric").at(-1)).toMatchObject({ event: "factory.stopped", pid: factory.pid });
+      expect(existsSync(join(project.stateDir, "factory.log"))).toBe(false);
+      expect(factory.log()).toContain(`Log: ${logFile}.`);
+      project.pass();
+    },
+    TEST_LIMIT_MS,
+  );
+
+  test(
+    "the logger `stderr` writes the records to the standard error and no log file",
+    async () => {
+      const project = await _makeProject("run-log-stderr", "FAC-1", { type: "stderr" });
+      const factory = await startFactoryProcess(project);
+
+      expect(await factory.stop()).toBe(0);
+
+      const standardError = factory.log().split("\n");
+      expect(standardError).toContainEqual(expect.stringMatching(new RegExp(`^\\S+Z info factory\\.started pid=${factory.pid} project=run-log-stderr logger=stderr `)));
+      expect(standardError).toContainEqual(expect.stringMatching(/^\S+Z info factory\.stopped /));
+      expect(standardError).toContainEqual(expect.stringContaining("the project 'run-log-stderr' runs."));
+      expect(existsSync(join(project.stateDir, "factory.log"))).toBe(false);
+      project.pass();
+    },
+    TEST_LIMIT_MS,
+  );
+
+  test(
+    "the logger `stderr` in a terminal fails before the UI takes the screen, and the error names the two ways out",
+    async () => {
+      const project = await _makeProject("run-log-stderr-terminal", "FAC-1", { type: "stderr" });
+
+      const terminal = await _terminal(project, "run");
+
+      expect(await terminal.waitForExit(SCREEN_LIMIT_MS)).toBe(1);
+      const screen = (await terminal.text()).replaceAll(/\s+/g, " ");
+      expect(screen).toContain("factory run: `logger.type` is stderr, and the UI uses the terminal of the standard error.");
+      expect(screen).toContain("or set `logger.type` to file.");
+      expect(existsSync(join(project.stateDir, "daemon.lock"))).toBe(false);
       project.pass();
     },
     TEST_LIMIT_MS,
@@ -591,8 +678,8 @@ async function _closeNewestFirst(open: Project[]): Promise<void> {
   for (const project of open.splice(0).reverse()) await project.close();
 }
 
-async function _makeProject(name: string, taskId: string): Promise<Project> {
-  const project = await makeProject({ name, tasks: [] });
+async function _makeProject(name: string, taskId: string, logger: LoggerSpec = { type: "file" }): Promise<Project> {
+  const project = await makeProject({ name, tasks: [], config: { logger } });
   projects.push(project);
   writeTask(
     project,

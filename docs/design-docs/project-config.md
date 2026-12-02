@@ -191,7 +191,7 @@ layout:
 ├── project.json                   names ~/hello as the owner
 ├── events.jsonl                   history of the factory process
 ├── tasks/TASK-1.jsonl             history of the sessions of one task
-├── factory.log
+├── factory.log                    the log of the factory process
 ├── endpoint.json, daemon.lock     only while `factory run` runs
 └── workspaces/TASK-1/             the git worktree of the task
 ```
@@ -222,15 +222,17 @@ also when the first project is gone.
 does not compare the name of a project that has a `stateDir` key with the
 names of other projects.
 
-`factory run` writes `tracker.dir`, the state directory, and
-`workspace.root` in its first log line.
+With no terminal, `factory run` writes `tracker.dir`, the state directory,
+`workspace.root`, and the place of the log in its first line on the
+standard error.
 
 | Path below the state directory | Written by | Holds |
 | --- | --- | --- |
 | `endpoint.json` | `serveProject` | The address, the token, and the process id of the API Server. See [server.md](server.md). |
 | `daemon.lock` | `acquireDaemonLock` | The process id of the factory process and the start time of that process. See [server.md](server.md). |
 | `project.json` | `claimStateDir` | `{"projectDir": "<absolute path>"}`, the project directory that owns the state directory |
-| `factory.log` | `factory run` in a terminal | The lines that `factory run` writes to the standard error when it shows no UI. Each line starts with the time. |
+| `factory.log` | The logger `file` | One text line for each log record, and the metrics. See [logger.md](logger.md). |
+| `factory.log.jsonl` | The logger `jsonl` | One JSON object for each log record, and the metrics. See [logger.md](logger.md). |
 | `events.jsonl` | The file store | Each event of the factory. See [storage.md](storage.md). |
 | `tasks/` | The file store | One file of session events for each task. See [storage.md](storage.md). |
 | `workspaces/` | The worktree workspace | One worktree for each task, when `workspace.root` has its default. See [agent-runner.md](agent-runner.md). |

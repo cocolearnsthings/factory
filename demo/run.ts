@@ -274,9 +274,8 @@ async function runConditions(demo: Demo): Promise<void> {
     const status = await factoryRun.waitForExit(LIMIT_MS.factoryStop);
     if (status !== 0) throw new Error(`'factory run' ended with the status ${status}`);
     const log = readFileSync(join(project.config.stateDir, "factory.log"), "utf8").trimEnd().split("\n");
-    const start = log.findLastIndex((line) => line.includes(`the factory process ${pid} `));
-    if (start === -1 || !log.slice(start).some((line) => line.endsWith("stops."))) {
-      throw new Error(`factory.log has no line that ends with 'stops.' after the start of the process ${pid}. The last line: ${log.at(-1)}`);
+    if (!log.some((line) => line.includes(` info factory.stopped pid=${pid} `))) {
+      throw new Error(`factory.log has no line of the event 'factory.stopped' with pid=${pid}. The last line: ${log.at(-1)}`);
     }
     const left = ["endpoint.json", "daemon.lock"].filter((file) => existsSync(join(project.config.stateDir, file)));
     if (left.length > 0) throw new Error(`the state directory still has ${left.join(" and ")}`);

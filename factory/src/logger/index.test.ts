@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger, LOG_FILES, memoryLogger } from "./index.ts";
@@ -132,12 +132,23 @@ test("the logger writes the metrics at each interval when a value changed", asyn
 test("a sink that fails does not make emit throw, and the standard error gets one line", async () => {
   const { logger, stateDir, stderr } = _makeLogger({ type: "file" });
   rmSync(stateDir, { recursive: true });
+  writeFileSync(stateDir, "a file is where the state directory must be");
 
   logger.emit("task.lost", { task: "FAC-1" });
   logger.emit("task.lost", { task: "FAC-2" });
   await logger.close();
 
   expect(stderr.text()).toBe("factory: the logger 'file' failed. Log records are lost until it works again.\n");
+});
+
+test("a file logger makes the state directory when it is absent", async () => {
+  const { logger, stateDir } = _makeLogger({ type: "file" });
+  rmSync(stateDir, { recursive: true });
+
+  logger.emit("task.lost", { task: "FAC-1" });
+  await logger.close();
+
+  expect(readFileSync(join(stateDir, LOG_FILES.file), "utf8")).toEndWith("warn task.lost task=FAC-1\n");
 });
 
 test("the memory logger keeps each event with its fields", () => {

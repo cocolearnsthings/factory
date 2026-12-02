@@ -49,12 +49,15 @@ and on the standard output. With no terminal, each one fails with the
 status 1.
 
 `factory run` shows the factory UI when its standard input and its standard
-output are a terminal. With no terminal it shows no UI and writes its log
-lines to the standard error.
+output are a terminal. With no terminal it shows no UI. The key `logger` of
+`factory.yaml` selects where the log records go, with a terminal and with
+no terminal ([logger.md](logger.md)). The default is `factory.log` in the
+state directory.
 
 | `factory run` | In a terminal | With no terminal |
 | --- | --- | --- |
-| The log lines | In `factory.log` in the state directory. The last line on the terminal names the file. | On the standard error |
+| The lines on the standard error | One line after the UI ends. It names the place of the log. | One line when the factory process runs, with the directories and the place of the log, and one line when it stops |
+| The logger `stderr` | The command fails with the status 1 when the standard error is the terminal. | The log records are on the standard error. |
 | It stops at | `q`, Ctrl+C, SIGINT, or SIGTERM | SIGINT or SIGTERM |
 | The exit status after a stop | 0 | 0 |
 
@@ -162,7 +165,7 @@ screen, so the message stays on the terminal.
 - The renderer of OpenTUI restores the terminal when it is destroyed. It
   destroys itself at Ctrl+C and at each signal that ends the process.
 - The factory UI sets `consoleMode` to `disabled`. OpenTUI then leaves
-  `console` alone, and the log lines of `factory run` go to `factory.log`.
+  `console` alone.
 
 UNVERIFIED: the three statements about OpenTUI. They come from the code of
 the two pages and from no page of the OpenTUI documents.

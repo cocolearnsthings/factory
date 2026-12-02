@@ -69,6 +69,7 @@ describe("makeProject", () => {
       agent: { model: "haiku", promptFile: ".factory/implementer.md", tools: [] },
       workspaceFiles: { blueprints: [], agents: [], skills: [] },
       schedule: [{ name: "clean-up", everyMs: 1000, promptFile: ".factory/implementer.md" }],
+      logger: { type: "file" },
     });
     expect(project.promptFile).toBe(join(project.projectDir, ".factory", "implementer.md"));
     project.pass();

@@ -88,7 +88,7 @@ Each other key has a default:
 | `harness` | `{ type: claude, command: [claude] }`. It is the agent program, `claude` or `codex`, and the command that starts it. |
 | `agent.tools` | `[]`. It lists the tool servers that the agent gets in addition to the tracker tools. |
 | `stateDir` | `~/.local/state/factory/<project>`. It holds the stored events, the log, and the worktrees. See "Where Factory keeps its files". |
-| `logger` | `{ type: file }`. It selects where the log of the factory process goes: `file`, `stderr`, `jsonl`, or `otlp`. `otlp` also needs `logger.endpoint`, the address of an OpenTelemetry collector. [logger.md](docs/design-docs/logger.md) has each event and each metric. |
+| `logger` | `{ type: file }`. It selects where the log of the factory process goes: `file`, `stderr`, `jsonl`, or `otlp`. `otlp` also needs `logger.endpoint`, the address of an OpenTelemetry collector. See "The log of the factory process". |
 | `slots` | 3 sessions at one time |
 | `pollIntervalMs` | 30000 |
 | `maxRetries` | 3 |
@@ -257,9 +257,9 @@ update and set the task to `ready`. `q` ends the tracker UI.
 
 ### The factory UI of a process with no terminal
 
-`factory run` with no terminal, for example as a service, shows no UI and
-writes its log lines to the standard error. It runs until SIGINT or
-SIGTERM. To see the factory UI of that process, use a terminal:
+`factory run` with no terminal, for example as a service, shows no UI. It
+writes one line to the standard error when it runs and one when it stops.
+It runs until SIGINT or SIGTERM. To see the factory UI of that process, use a terminal:
 
 ```sh
 factory ui --project .
@@ -277,7 +277,7 @@ at the start of each command, so a change applies at the next start.
 | Directory | Key | Default | Holds |
 | --- | --- | --- | --- |
 | Tasks | `tracker.dir` | `.factory/tasks` in the project directory | One Markdown file for each task, with its status, its text, and its updates. `Tasks.base`, a table of the tasks for Obsidian. |
-| State directory | `stateDir` | `$XDG_STATE_HOME/factory/<project>`. With no `XDG_STATE_HOME`, `~/.local/state/factory/<project>`. | `events.jsonl`, the events of the factory process. `tasks/<task id>.jsonl`, the events of the agent sessions of one task. `factory.log`, the log lines of `factory run` in a terminal, because the UI has the screen. `endpoint.json` and `daemon.lock` while the factory process runs. `project.json`, the project directory that owns the state directory. |
+| State directory | `stateDir` | `$XDG_STATE_HOME/factory/<project>`. With no `XDG_STATE_HOME`, `~/.local/state/factory/<project>`. | `events.jsonl`, the events of the factory process. `tasks/<task id>.jsonl`, the events of the agent sessions of one task. `factory.log`, the log of the factory process. See "The log of the factory process". `endpoint.json` and `daemon.lock` while the factory process runs. `project.json`, the project directory that owns the state directory. |
 | Worktrees | `workspace.root` | `workspaces/` in the state directory | One git worktree for each task that has a session. Factory removes the worktree when the task is `done` or `cancelled`. The branch stays in the repository. |
 
 `<project>` is the key `project`. Its default is the name of the project
@@ -297,7 +297,7 @@ these files:
 ├── project.json                   names ~/hello as the owner
 ├── events.jsonl                   the events of the factory process
 ├── tasks/TASK-1.jsonl             the events of the sessions of TASK-1
-├── factory.log
+├── factory.log                    the log of the factory process
 ├── endpoint.json, daemon.lock     only while `factory run` runs
 └── workspaces/TASK-1/             the git worktree of TASK-1
 ```
@@ -325,13 +325,50 @@ The worktrees are then in `.factory/state/workspaces/`. A relative path is
 relative to the project directory, also when `--project` names a different
 directory than the current one.
 
-`factory run` writes the three directories in its first log line. With no
-terminal, the line is on the standard error. In a terminal, the line is in
-`factory.log`, and the last line on the terminal names that file.
+With no terminal, `factory run` writes the three directories and the place
+of the log in its first line on the standard error. In a terminal, the last
+line on the terminal names the place of the log.
 
 Claude Code keeps the transcript of each session in `~/.claude/projects/`,
 in a directory with the name of the worktree path. Factory does not set that
 path.
+
+### The log of the factory process
+
+The factory process writes one log record for each thing that it does: a
+claim, a workspace, a session, a turn with its token counts, a retry, a
+failure. It also keeps metrics, for example the number of sessions and the
+time of each workspace command. The key `logger` of `factory.yaml` selects
+where the records and the metrics go:
+
+| `logger` | Where the log is | Read it with |
+| --- | --- | --- |
+| `{ type: file }`, the default | `factory.log` in the state directory, one text line for each record | `tail -f`, `grep` |
+| `{ type: stderr }` | The standard error, in the same text form | The service manager that collects the standard error |
+| `{ type: jsonl }` | `factory.log.jsonl` in the state directory, one JSON object for each line | `jq` |
+| `{ type: otlp, endpoint: http://127.0.0.1:4318 }` | An OpenTelemetry collector at `endpoint`, as OTLP over HTTP with JSON | The tools of the collector |
+
+A text line has the time, the level, the name of the event, and the fields
+of the event:
+
+```
+2026-12-02T05:48:08.693Z info task.claimed task=TASK-1 freeSlots=2
+```
+
+To see each record of one task:
+
+```sh
+grep 'task=TASK-1' ~/.local/state/factory/hello/factory.log
+```
+
+The metrics are one line with the event `metrics`, each 60 seconds when a
+value changed, and one at the stop. `{ type: stderr }` together with the
+factory UI fails at the start when the standard error is the terminal. Send
+the standard error to a file, or use `file`.
+
+[logger.md](docs/design-docs/logger.md) lists each event and each metric.
+`skills/factory-debug/SKILL.md` says which event to read first for a
+failure.
 
 ### The tools for Claude Code
 

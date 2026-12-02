@@ -1,6 +1,5 @@
-import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { format, parseArgs } from "node:util";
+import { parseArgs } from "node:util";
 import { version } from "../package.json";
 import { claudeAdapter } from "./agent-runner/harness/claude/index.ts";
 import { codexAdapter } from "./agent-runner/harness/codex/index.ts";
@@ -11,6 +10,9 @@ import { createWorktreeEnvironment } from "./agent-runner/workspace/worktree.ts"
 import { startTrackerToolServer } from "./agent-tools/index.ts";
 import { loadConfig } from "./config/load.ts";
 import { claimStateDir } from "./config/state-dir.ts";
+import type { Config } from "./config/types.ts";
+import { createLogger, LOG_FILES } from "./logger/index.ts";
+import type { OwnedLogger } from "./logger/types.ts";
 import { runMcpServer } from "./mcp/server.ts";
 import { createOrchestrator } from "./orchestrator/orchestrator.ts";
 import { createTaskDriver } from "./orchestrator/task-driver.ts";
@@ -57,13 +59,16 @@ if (command === "--help" || command === "-h") {
 
 async function runFactory(projectDir: string): Promise<void> {
   const config = await loadConfig(projectDir);
-  const lock = await acquireDaemonLock(config.stateDir);
+  const showsUi = process.stdin.isTTY && process.stdout.isTTY;
+  const logger = loggerOf(config, { aUiHasTheTerminal: showsUi });
+  const startTime = Date.now();
+  const lock = await acquireDaemonLock(config.stateDir).catch(async (error: unknown) => {
+    await logger.close();
+    throw error;
+  });
   const stopSignalAlsoDuringStart = new Promise<void>((resolve) => {
     for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => resolve());
   });
-  const showsUi = process.stdin.isTTY && process.stdout.isTTY;
-  const logFile = join(config.stateDir, "factory.log");
-  const logToStderr = showsUi ? logToFile(logFile) : () => {};
 
   const started: Part[] = [{ what: "the lock of the state directory", end: lock.release }];
   try {
@@ -87,20 +92,54 @@ async function runFactory(projectDir: string): Promise<void> {
     started.push({ what: "the HTTP listener", end: listener.close });
     started.push({ what: "the polling loop and its sessions", end: server.stopProject });
     await server.startProject();
-    const worktrees = config.workspace.type === "worktree" ? ` Worktrees: ${config.workspace.root}.` : "";
-    console.error(
-      `factory: the factory process ${process.pid} of the project '${config.project}' runs. ` +
-        `Tasks: ${config.tracker.dir}. State directory: ${config.stateDir}.${worktrees}`,
-    );
+    logger.emit("factory.started", { pid: process.pid, project: config.project, logger: config.logger.type, url: listener.url });
 
-    if (showsUi) await runFactoryUi(server, { project: config.project, endAlsoAt: stopSignalAlsoDuringStart });
-    else await stopSignalAlsoDuringStart;
-    console.error(`factory: the factory process of the project '${config.project}' stops.`);
+    if (showsUi) {
+      await runFactoryUi(server, { project: config.project, endAlsoAt: stopSignalAlsoDuringStart });
+    } else {
+      const worktrees = config.workspace.type === "worktree" ? ` Worktrees: ${config.workspace.root}.` : "";
+      console.error(
+        `factory: the factory process ${process.pid} of the project '${config.project}' runs. ` +
+          `Tasks: ${config.tracker.dir}. State directory: ${config.stateDir}.${worktrees} Log: ${placeOfTheLog(config)}.`,
+      );
+      await stopSignalAlsoDuringStart;
+      console.error(`factory: the factory process of the project '${config.project}' stops.`);
+    }
   } finally {
-    await endParts(started, config.stateDir).finally(() => {
-      logToStderr();
-      if (showsUi && existsSync(logFile)) console.error(`factory: the log of the factory process is ${logFile}`);
-    });
+    await endParts(started, config.stateDir)
+      .then(
+        () => logger.emit("factory.stopped", { pid: process.pid, durationMs: Date.now() - startTime }),
+        (error: unknown) => {
+          logger.emit("factory.stop.failed", { error: error instanceof Error ? error.message : String(error) });
+          throw error;
+        },
+      )
+      .finally(async () => {
+        await logger.close();
+        if (showsUi) console.error(`factory: the log of the factory process is ${placeOfTheLog(config)}`);
+      });
+  }
+}
+
+function loggerOf(config: Config, terminal: { aUiHasTheTerminal: boolean }): OwnedLogger {
+  if (config.logger.type === "stderr" && terminal.aUiHasTheTerminal && process.stderr.isTTY) {
+    throw new Error(
+      "`logger.type` is stderr, and the UI uses the terminal of the standard error. " +
+        "Send the standard error to a file, for example with `2>factory.err`, or set `logger.type` to file.",
+    );
+  }
+  return createLogger(config.logger, { stateDir: config.stateDir, project: config.project, stderr: process.stderr });
+}
+
+function placeOfTheLog(config: Config): string {
+  switch (config.logger.type) {
+    case "file":
+    case "jsonl":
+      return join(config.stateDir, LOG_FILES[config.logger.type]);
+    case "stderr":
+      return "the standard error";
+    case "otlp":
+      return config.logger.endpoint;
   }
 }
 
@@ -166,17 +205,6 @@ function requireTerminal(): void {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error("the UI needs a terminal on its standard input and on its standard output. Start the command in a terminal.");
   }
-}
-
-function logToFile(file: string): () => void {
-  const { warn, error } = console;
-  const write = (...parts: unknown[]): void => appendFileSync(file, `${new Date().toISOString()} ${format(...parts)}\n`, { mode: 0o600 });
-  console.warn = write;
-  console.error = write;
-  return () => {
-    console.warn = warn;
-    console.error = error;
-  };
 }
 
 interface Part {

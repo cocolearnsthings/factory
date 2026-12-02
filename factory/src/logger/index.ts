@@ -1,4 +1,4 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type EventName, type EventRow, EVENTS, type MetricRow } from "./events.ts";
 import { jsonlSink } from "./jsonl.ts";
@@ -44,7 +44,10 @@ export interface TextStream {
 }
 
 function sinkOf(spec: LoggerSpec, options: { stateDir: string; stderr: TextStream }): Sink {
-  const appendTo = (file: string) => (line: string) => appendFileSync(join(options.stateDir, file), line, { mode: 0o600 });
+  const appendTo = (file: string) => (line: string) => {
+    mkdirSync(options.stateDir, { recursive: true, mode: 0o700 });
+    appendFileSync(join(options.stateDir, file), line, { mode: 0o600 });
+  };
   switch (spec.type) {
     case "file":
       return textSink(appendTo(LOG_FILES.file));
