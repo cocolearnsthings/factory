@@ -70,10 +70,10 @@ function loggerOver(
   let changedSinceFlush = false;
   let sinkFails = false;
 
-  const neverThrows = async (work: () => boolean | void | Promise<boolean | void>): Promise<void> => {
+  const neverThrows = async (work: () => boolean | Promise<boolean>): Promise<void> => {
     try {
       const wrote = await work();
-      if (wrote !== true) return;
+      if (!wrote) return;
       if (sinkFails) report("works");
       sinkFails = false;
     } catch {
@@ -110,7 +110,6 @@ function loggerOver(
     async close() {
       clearInterval(timer);
       await flush(true);
-      await neverThrows(() => sink.close());
     },
   };
 }

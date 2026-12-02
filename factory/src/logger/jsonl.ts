@@ -17,6 +17,5 @@ export function jsonlSink(write: (line: string) => void): Sink {
       write(`${JSON.stringify({ time, level: "metric", component: "logger", event: "metrics", startTime, metrics })}\n`);
       return true;
     },
-    close() {},
   };
 }

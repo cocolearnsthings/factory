@@ -17,7 +17,6 @@ export function textSink(write: (line: string) => void): Sink {
       write(`${[snapshot.time, "metric", "metrics", ...snapshot.metrics.flatMap(pairsOf)].join(" ")}\n`);
       return true;
     },
-    close() {},
   };
 }
 

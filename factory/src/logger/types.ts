@@ -5,7 +5,7 @@ export interface Logger {
   emit<E extends EventName>(event: E, fields: Events[E]): void;
 }
 
-/** `close` writes the last metrics and ends the sink. */
+/** `close` writes the last metrics. */
 export interface OwnedLogger extends Logger {
   close(): Promise<void>;
 }
@@ -46,5 +46,4 @@ export type Metric = { name: string; unit: string; attributes: Readonly<Record<s
 export interface Sink {
   event(record: LogRecord): boolean;
   flush(metrics: MetricsSnapshot | null): boolean | Promise<boolean>;
-  close(): void | Promise<void>;
 }

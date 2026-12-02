@@ -36,7 +36,6 @@ export function otlpSink(options: { endpoint: string; project: string }): Sink {
       ]);
       return true;
     },
-    close() {},
   };
 }
 
