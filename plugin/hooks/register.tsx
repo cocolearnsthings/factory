@@ -116,8 +116,15 @@ export const register: Register = on => {
 
 let stateDir: string | undefined
 
+let pollsStarted = 0
+let newestPollShown = 0
+
 async function poll($: EngineInterface): Promise<void> {
+  pollsStarted += 1
+  const number = pollsStarted
   const next = await currentView($)
+  if (number < newestPollShown) return
+  newestPollShown = number
   await update($, view, () => next)
   $.ui.status(
     next.kind === 'live'

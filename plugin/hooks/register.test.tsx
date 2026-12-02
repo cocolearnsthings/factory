@@ -86,6 +86,33 @@ test('the pane shows the second answer after the clock advances', async ($, on) 
   await ui.unmount()
 })
 
+test('an older poll that ends late does not replace the answer of a newer poll', async ($, on) => {
+  const clock = mock.clock(on)
+  let endOlderPoll = () => {}
+  const factory = _makeFactory(on, {
+    loop: 'running',
+    tasks: [],
+    answersWait: new Promise<void>(resolve => {
+      endOlderPoll = resolve
+    }),
+  })
+  await $.session.start(SESSION)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+  delete factory.world.answersWait
+  factory.world.loop = 'paused'
+  factory.world.tasks = TASKS
+  await clock.advance(2000)
+  expect(await ui.find({ type: 'Text', text: 'loop paused' })).toBeDefined()
+
+  endOlderPoll()
+  await clock.settle()
+
+  expect(await ui.find({ type: 'Text', text: 'loop paused' })).toBeDefined()
+  expect(factory.statuses).toEqual(['factory: 1 running, 1 needsInput'])
+  await ui.unmount()
+})
+
 for (const [command, before, after] of [
   ['pause', 'running', 'paused'],
   ['resume', 'paused', 'running'],
@@ -273,6 +300,7 @@ type World = {
   paneWaits?: string
   endpointText?: string
   bodyText?: string
+  answersWait?: Promise<void>
 }
 
 /** Stands for the engine and for a factory process that answers at `URL` with `TOKEN`. */
@@ -314,7 +342,7 @@ function _makeFactory(on: On, world: World) {
       ? { value: world.endpointText ?? JSON.stringify({ url: URL, token: TOKEN, pid: 1 }) }
       : { deny: 'ENOENT' },
   )
-  on('http.fetch', (_, e) => {
+  on('http.fetch', async (_, e) => {
     const method = e.init?.method ?? 'GET'
     requests.push({ method, url: e.url, authorization: e.init?.headers?.Authorization })
     if (world.fault === 'refusedConnection') throw new Error('ECONNREFUSED')
@@ -326,13 +354,15 @@ function _makeFactory(on: On, world: World) {
       [`POST ${URL}/api/v1/project/resume`]: () => ({ state: (world.loop = 'running') }),
     }
     const answer = answers[`${method} ${e.url}`]
+    const text = world.bodyText ?? JSON.stringify(answer?.() ?? null)
+    await world.answersWait
 
     return {
       value: {
         status: answer === undefined ? 404 : 200,
         ok: answer !== undefined,
         headers: {},
-        text: world.bodyText ?? JSON.stringify(answer?.() ?? null),
+        text,
       },
     }
   })

@@ -202,6 +202,11 @@ Each 2 seconds, and at each press of a button, the module does these steps:
 4. It writes a `FactoryView` to the state of the session. The pane draws
    that value. `plugin/types/index.d.ts` declares the type.
 
+`$.http.fetch` has no time limit, so a poll can end after a poll that
+started later. The module numbers the polls. A poll writes no
+`FactoryView` and no status text when a poll with a higher number wrote
+them before it.
+
 The token is only in a local variable of one poll or one press.
 `FactoryView` has no field for the token and no field for the URL. The
 causes that the pane shows are fixed words of the module, or the stderr of
