@@ -2,7 +2,7 @@
 
 ## What it does
 
-A human works with a project through three clients. All three are commands
+A human works with a project through four clients. Each one uses a command
 of one executable, `factory`.
 
 | Client | Command | Reaches | Use |
@@ -10,6 +10,7 @@ of one executable, `factory`.
 | Tracker UI | `factory tracker` | The task files, through `TrackerClient` | See, create, and update tasks |
 | Factory UI | `factory run` in a terminal, and `factory ui` | The factory process, through `ProjectServer` | See what the factory process does. Pause, resume, stop, and start the polling loop. |
 | Plugin | `factory mcp` | `ProjectServer` and `TrackerClient` | From a Claude Code session: see the state, pause, resume, and create tasks |
+| Pane of the plugin | `factory state-dir` | The factory process, through the HTTP routes of the API Server | In a Claude Code session: see what the factory process does beside the chat. Pause and resume the polling loop. |
 
 The tracker UI and the factory UI are two pages in OpenTUI. Each page runs
 in its own terminal window. `factory run` shows the factory UI in the
@@ -33,6 +34,7 @@ Two rules hold for the clients.
 | `factory ui [--project <dir>]` | The factory UI of a factory process that runs. It connects to the API Server of the project. |
 | `factory tracker [--project <dir>]` | The tracker UI. It opens the file tracker of the project. |
 | `factory mcp [--project <dir>]` | An MCP server on stdio for the plugin. |
+| `factory state-dir [--project <dir>]` | Prints the state directory of the project on one line. It starts no process and prints no token. |
 
 `--project` names the directory that holds `factory.yaml`. The default is
 the current directory. `factory --help` and `factory -h` print the usage.
@@ -58,8 +60,8 @@ lines to the standard error.
 | It stops at | `q`, Ctrl+C, SIGINT, or SIGTERM | SIGINT or SIGTERM |
 | The exit status after a stop | 0 | 0 |
 
-`factory/src/main.ts` holds the four commands. Each client has one entry
-function.
+`factory/src/main.ts` holds the five commands. Each client that is a
+command has one entry function.
 
 | Function | File |
 | --- | --- |
@@ -186,14 +188,65 @@ line, and the output line with `"id":2` is the answer of the tool. The
 command keeps standard input open with `sleep 2`, because `factory mcp`
 stops when its standard input closes. The session must have permission to
 read the skill file and to run `factory`. The reason is that the tools stay
-the one way to reach the factory: a session with no plugin calls the same
-tool, and does not read the state directory.
+the one way for an agent to reach the factory: a session with no plugin
+calls the same tool, and does not read the state directory.
 
 `factory/src/mcp/plugin-files.test.ts` proves the plugin directory with a
 real Claude Code session. The session loads `plugin/` with `--plugin-dir`
 and calls `factory_create_task`, and the tracker then has the new task.
 The test also runs the shell command of each skill with `bash` and no MCP
 client, and reads the answer of the tool.
+
+`plugin/hooks/hooks.json` names the hooks module `plugin/hooks/register.tsx`.
+Claude Code runs the module in the session. The module opens the pane
+"Factory" when the session starts, and it registers the command `/factory`,
+which opens the pane again.
+
+Each 2 seconds, and at each press of a button, the module does these steps:
+
+1. It runs `factory state-dir` when it keeps no state directory, and it
+   keeps the answer. The rules of the state directory thus stay in
+   `factory/src/config/`. A poll that fails drops the kept state
+   directory. A change of the `project` key of `factory.yaml` thus needs
+   no new session. While no factory process answers, each poll thus
+   starts one `factory state-dir` process. The module cannot tell a
+   factory process that stopped from a state directory that changed, and
+   a limit on these starts would be one more state in the module. While a
+   factory process answers, a poll starts no process.
+2. It reads `endpoint.json` in the state directory. A factory process that
+   starts again thus needs no new session.
+3. It calls `GET /api/v1/project` and `GET /api/v1/tasks` with the token.
+   A press on a button first calls `POST /api/v1/project/pause` or
+   `POST /api/v1/project/resume`.
+4. It writes a `FactoryView` to the state of the session. The pane draws
+   that value. `plugin/types/index.d.ts` declares the type.
+
+`$.http.fetch` has no time limit, so a poll can end after a poll that
+started later. The module numbers the polls. A poll writes no
+`FactoryView` and no status text when a poll with a higher number wrote
+them before it.
+
+The token is only in a local variable of one poll or one press.
+`FactoryView` has no field for the token and no field for the URL. The
+causes that the pane shows are fixed words of the module, or the stderr of
+`factory state-dir`. That command reads `factory.yaml` and the
+`project.json` of the state directory. It does not read `endpoint.json`,
+so its stderr cannot hold the token. No text of another error reaches the
+pane. An error of `JSON.parse` can quote `endpoint.json`, which holds the
+token.
+
+A step that fails gives the view `noProcess` with the cause. The pane then
+names `factory run`, and the status line shows `factory: no process`. The
+module does not look for the process of `endpoint.json`. A file that a
+dead factory process left shows as a factory process that does not answer.
+
+`plugin/hooks/register.test.tsx` proves the module with
+`claude plugin test`. `./dev check:plugin` runs it after
+`claude plugin validate`.
+
+UNVERIFIED: the pane on a real surface. No real session drew the pane or
+pressed a button, in a terminal or in the side panel of the Claude desktop
+app. [testing.md](testing.md) has the detail.
 
 UNVERIFIED: that the one plugin directory loads in Codex. It has a
 `plugin/.codex-plugin/plugin.json` file, and no Codex session loaded it.
@@ -219,6 +272,10 @@ OpenTUI are in [ui-and-stack.md](../references/ui-and-stack.md).
 | An `Issues` tab in the factory UI | The tracker UI is the task view, in its own window. |
 | Trend lines in the tiles of the factory UI, and a link icon after a task id | The factory keeps no series data and no link of a task. |
 | Plugin tools for one task, for a stop of one task, and for a verdict | Each tool calls only `ProjectServer` and `TrackerClient`. They have no such method. |
+| A copy of the rules of the state directory in the hooks module of the pane | Two places would hold the rules, and one would go stale. `factory state-dir` gives the answer of `factory/src/config/`. |
+| A command `factory endpoint` that prints the URL and the token | The token would be on a standard output, which a log can keep. The module reads `endpoint.json` itself. |
+| A command `factory status --json` with pause and resume commands, in place of HTTP calls from the pane | The command line would become a second API. Each poll would also start a process while the factory process answers. The pane starts a process only while no factory process answers. |
+| The task feed and the factory feed in the pane | The pane polls two routes. A feed needs the event stream of the API Server. |
 | A document view that the factory process serves | `ProjectServer` has no document method. |
 
 ## Open questions

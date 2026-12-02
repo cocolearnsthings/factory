@@ -30,6 +30,7 @@ const COMMANDS = {
   ui: { summary: "Open the factory UI of a factory process that runs.", run: openFactoryUi },
   tracker: { summary: "Open the tracker UI of one project.", run: openTrackerUi },
   mcp: { summary: "Serve the MCP tools of one project on stdio.", run: serveMcp },
+  "state-dir": { summary: "Print the state directory of one project.", run: printStateDir },
 } satisfies Record<string, { summary: string; run(projectDir: string): Promise<void> }>;
 
 const EXIT_STATUS = { ok: 0, failure: 1, invalidCommandLine: 2 } as const;
@@ -129,12 +130,17 @@ async function serveMcp(projectDir: string): Promise<void> {
   await runMcpServer({ server: connectProject(config.stateDir), tracker: createFileTracker(config.tracker) });
 }
 
+async function printStateDir(projectDir: string): Promise<void> {
+  const config = await loadConfig(projectDir);
+  console.log(config.stateDir);
+}
+
 function usage(): string {
   return [
     "Usage: factory <command> [--project <dir>]",
     "",
     "Commands:",
-    ...Object.entries(COMMANDS).map(([name, { summary }]) => `  ${name.padEnd(9)}${summary}`),
+    ...Object.entries(COMMANDS).map(([name, { summary }]) => `  ${name.padEnd(11)}${summary}`),
     "",
     "Options:",
     "  --project <dir>  The directory that holds factory.yaml. The default is the current directory.",
