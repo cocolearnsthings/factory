@@ -334,14 +334,33 @@ path.
 
 ### The tools for Claude Code
 
-The plugin in `plugin/` gives a Claude Code session four tools:
-`factory_status`, `factory_pause`, `factory_resume`, and
-`factory_create_task`. The plugin starts `factory mcp`, so the shell must
-find `factory`. Start Claude Code in the project directory:
+The plugin in `plugin/` gives a Claude Code session four tools and one
+pane. The plugin starts `factory mcp` and `factory state-dir`, so the shell
+must find `factory`. Start Claude Code in the project directory:
 
 ```sh
 claude --plugin-dir <clone of this repository>/plugin
 ```
+
+The four tools are `factory_status`, `factory_pause`, `factory_resume`, and
+`factory_create_task`.
+
+The pane "Factory" opens beside the chat when the session starts. It shows
+the same data as `factory ui`, and it gets new data each 2 seconds:
+
+- The state of the polling loop, with a button that pauses or resumes it.
+- The running sessions, each with its turns, its tokens, and its last event.
+- The retry queue, each task with its attempt, its due time, and its error.
+- The blocked tasks, each with the reason.
+- The count of tasks for each status.
+
+The status line shows a text such as `factory: 2 running, 1 needsInput`.
+The command `/factory` opens the pane again after you close it. With no
+factory process, the pane says so and names `factory run`. It shows the
+data after the factory process starts.
+
+UNVERIFIED: the pane in the side panel of the Claude desktop app. The pane
+ran only in Claude Code in a terminal.
 
 ### Blueprints
 
@@ -395,12 +414,13 @@ packages into `factory/node_modules/`, when they are absent.
 | `./dev check:leftovers` | No file in `factory/src/` holds `SCAFFOLD:`, no `src/`, `tests/`, or `scripts/` directory is at the repository root, and no `demo/` directory is in the package root. |
 | `./dev check:package src/storage` | One component is correct: the types of the paths, the imports, and each test file below a path. Give one path or more. |
 | `./dev check:docs` | The standing documents have no dead link, no history phrase, no forbidden word, and no path in backticks that does not exist. A path that git ignores can be absent. |
+| `./dev check:plugin` | Claude Code accepts the hooks module of `plugin/`, and the tests of the pane pass. It needs `claude` on `PATH`. |
 | `./dev test` | Each component does what it promises, and the built executable does what it promises with no agent. It builds first. |
 | `./dev test:devbox` | The devbox environment works on a real Coder deployment. `./dev check` does not run it. |
 | `./dev demo:setup` | Nothing. It builds the executable and makes the project of the demo new in `demo/working/`. |
 | `./dev demo` | The whole system works. It builds first. See "The end-to-end test". |
 | `./dev screenshots` | Nothing. It copies four screens of the last demo run to `docs/images/`. |
-| `./dev check` | All of the above except `check:package`, `test:devbox`, `demo:setup`, and `screenshots`, in this order: `typecheck`, `check:imports`, `check:leftovers`, `check:docs`, `test`, `demo`. A change is done when it exits with the status 0. |
+| `./dev check` | All of the above except `check:package`, `test:devbox`, `demo:setup`, and `screenshots`, in this order: `typecheck`, `check:imports`, `check:leftovers`, `check:docs`, `check:plugin`, `test`, `demo`. A change is done when it exits with the status 0. |
 
 Each command of this file ran on Linux, except `./dev test:devbox`.
 

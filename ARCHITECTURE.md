@@ -67,9 +67,10 @@ The flowchart does not show these parts:
 
 | Part | What it does | Directory |
 | --- | --- | --- |
-| `main.ts` | `main.ts` reads the command line and runs one of four commands: `run`, `ui`, `tracker`, or `mcp`. It builds each implementation and connects them. `run` in a terminal also shows the factory UI and writes the log of the factory process to `factory.log` in the state directory. On a stop, `main.ts` ends each part in the reverse order of the start. The whole stop has the time limit `STOP_LIMIT_MS` of `stop-limit.ts`, which is 30 seconds. | `main.ts`, `stop-limit.ts` |
+| `main.ts` | `main.ts` reads the command line and runs one of five commands: `run`, `ui`, `tracker`, `mcp`, or `state-dir`. `state-dir` prints the state directory of the project. It builds each implementation and connects them. `run` in a terminal also shows the factory UI and writes the log of the factory process to `factory.log` in the state directory. On a stop, `main.ts` ends each part in the reverse order of the start. The whole stop has the time limit `STOP_LIMIT_MS` of `stop-limit.ts`, which is 30 seconds. | `main.ts`, `stop-limit.ts` |
 | Tracker tool server | The tracker tool server gives each session two MCP tools, `create_task` and `update_task`. The session of a task has that task as its own task. The session of a scheduled job has no own task. `update_task` writes a comment at once. For the own task, it keeps the status that the agent asked for, `needsInput` or `done`, and the task driver writes that status when the session ends with no error. For a different task, it writes the status in the call, and it refuses `inProgress`. The task driver opens the tools when it launches a session and closes them when the session ends. | `agent-tools/` |
 | MCP server of the plugin | `factory mcp` is an MCP server on stdio for Claude Code and Codex. It has four tools: `factory_status`, `factory_pause`, `factory_resume`, and `factory_create_task`. It calls `ProjectServer` and `TrackerClient`. The plugin files are in `plugin/`. | `mcp/` |
+| Pane of the plugin | The pane "Factory" shows the state of the factory process beside the chat of a Claude Code session: the state of the polling loop, the running sessions, the retry queue, the blocked tasks, and the count of tasks for each status. It has a button that pauses or resumes the polling loop. It is a hooks module that Claude Code runs. It gets the state directory from `factory state-dir`, reads `endpoint.json`, and calls the HTTP routes of the API Server each 2 seconds. It imports no file of `factory/src/`. | `plugin/hooks/` at the repository root |
 | UI kit | The UI kit holds the OpenTUI parts that both UIs use: a row list, a view of a stack of views, a hook for the value after the last key, text functions, styles, and a Markdown view. | `ui/kit/` |
 
 A design doc gives the reasons and the full interface of each component:
@@ -97,7 +98,7 @@ A design doc gives the reasons and the full interface of each component:
 | `docs/images/` | The screens of the two UIs that `README.md` shows. `./dev screenshots` makes them from the last demo run. |
 | `skills/` | How to write code and prose |
 | `blueprints/` | The bundled blueprint files `implement.md`, `plan.md`, `debug.md`, and `hillclimb.md`, the prompt file `lead.md`, the role files in `roles/`, and an example spec in `example/factory.yaml`. A project lists the files that it uses in `workspaceFiles`. With the skills in `skills/`, the files also run with Claude Code alone. `blueprints/README.md` has the commands. |
-| `plugin/` | The plugin for Claude Code and Codex: `.mcp.json`, one manifest for each program, and the skills `status` and `plan` |
+| `plugin/` | The plugin for Claude Code and Codex: `.mcp.json`, one manifest for each program, the skills `status` and `plan`, the hooks module of the pane in `hooks/`, and the type of the value that the pane keeps in `types/` |
 | `dev` | The script that runs one script of `factory/package.json`. It first installs Bun and the packages when they are absent. `README.md` lists the scripts. |
 | `.tools/bun/` | Bun 1.4.5. Git ignores it. |
 | `factory/` | The package root: `package.json`, `tsconfig.json`, `bun.lock` |
@@ -161,7 +162,8 @@ Three rules follow from the table:
 ### Where external data is parsed
 
 Each row is the one place that converts bytes or text into a typed value.
-Code after that place trusts the type. Each path is below `factory/src/`.
+Code after that place trusts the type. Each path is below `factory/src/`,
+except the path that starts with `plugin/`.
 
 | External data | Parsed in | Result |
 | --- | --- | --- |
@@ -175,6 +177,7 @@ Code after that place trusts the type. Each path is below `factory/src/`.
 | HTTP responses and server-sent events from the API Server | `server/client.ts` and `server/client-event-stream.ts` | `TaskInfo`, `FactoryEventDto`, `SessionEventDto` |
 | Lines read back from Factory Storage | `storage/file-store.ts` | `FactoryEventDto`, `SessionEventDto` |
 | Tool calls from Claude Code or Codex through the plugin | `mcp/` | Arguments of the `ProjectServer` and `TrackerClient` methods |
+| `endpoint.json` and the HTTP responses of the API Server, in the pane of the plugin | `plugin/hooks/register.tsx` | `FactoryView` |
 
 ## Invariants
 
@@ -196,6 +199,7 @@ Code after that place trusts the type. Each path is below `factory/src/`.
 | A stop with no session, also during the start, leaves no `endpoint.json` and no lock. | `factory/src/main.test.ts` |
 | A stop during a session leaves no harness process, no `endpoint.json`, and no lock. | The condition "SIGTERM during a session stops the factory process and each harness process" of `demo/run.ts` |
 | The token of the API Server is on no screen of a UI, in no line of `factory.log`, in no answer of an error, and in no file of the store. | `factory/src/main.test.ts`, `factory/src/server/http.test.ts` |
+| The token of the API Server is in no text that the pane of the plugin draws, in no text of the status line, and in no value that the pane keeps in the session. | `plugin/hooks/register.test.tsx` |
 | One factory process runs for one project. A second `factory run` on the same project fails and prints the process id of the first. | `factory/src/server/daemon-lock.test.ts`, `factory/src/main.test.ts` |
 | One state directory serves one project. A second project in a directory with the same name gets the name `<name>-<8 hexadecimal digits>` and its own state directory. A `project` key with the name of a different project stops the command. | `factory/src/config/state-dir.test.ts`, `factory/src/config/load.test.ts`, `factory/src/main.test.ts` |
 | The API Server listens on `127.0.0.1` only. It refuses a request with no token, a request for a host that is not loopback, and a request across sites. | `factory/src/server/http.test.ts`, `factory/src/main.test.ts` |
