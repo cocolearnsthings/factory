@@ -182,6 +182,7 @@ selects a blueprint.
 | `ui-10` | The tracker UI has six columns, one for each status. | [ui.md](ui.md) | planner, not confirmed |
 | `ui-11` | The factory UI has no `Issues` tab, no trend line, and no link icon. The tracker UI has no tab, no filter, and no hidden column. | [ui.md](ui.md) | planner, not confirmed |
 | `ui-12` | Each skill of the plugin holds one shell command that calls a tool through `factory mcp`, for a session with no plugin. | [ui.md](ui.md) | planner, not confirmed |
+| `ui-13` | `factory endpoint` prints the URL and the token of the factory process, for a client on a different machine. A token on a standard output is accepted for now. | [ui.md](ui.md) | human lead |
 
 ### Testing
 

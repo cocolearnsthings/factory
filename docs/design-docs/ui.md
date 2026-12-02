@@ -35,6 +35,7 @@ Two rules hold for the clients.
 | `factory tracker [--project <dir>]` | The tracker UI. It opens the file tracker of the project. |
 | `factory mcp [--project <dir>]` | An MCP server on stdio for the plugin. |
 | `factory state-dir [--project <dir>]` | Prints the state directory of the project on one line. It starts no process and prints no token. |
+| `factory endpoint [--project <dir>]` | Prints `{"url": <url>, "token": <token>}` of the factory process of the project, as JSON on one line. With no factory process, it fails with the status 1. A client on a different machine can run it through `ssh` and get the token without a copy of `endpoint.json`. The token is then on a standard output, and a log can keep it. |
 
 `--project` names the directory that holds `factory.yaml`. The default is
 the current directory. `factory --help` and `factory -h` print the usage.
@@ -60,7 +61,7 @@ lines to the standard error.
 | It stops at | `q`, Ctrl+C, SIGINT, or SIGTERM | SIGINT or SIGTERM |
 | The exit status after a stop | 0 | 0 |
 
-`factory/src/main.ts` holds the five commands. Each client that is a
+`factory/src/main.ts` holds the six commands. Each client that is a
 command has one entry function.
 
 | Function | File |
@@ -273,7 +274,6 @@ OpenTUI are in [ui-and-stack.md](../references/ui-and-stack.md).
 | Trend lines in the tiles of the factory UI, and a link icon after a task id | The factory keeps no series data and no link of a task. |
 | Plugin tools for one task, for a stop of one task, and for a verdict | Each tool calls only `ProjectServer` and `TrackerClient`. They have no such method. |
 | A copy of the rules of the state directory in the hooks module of the pane | Two places would hold the rules, and one would go stale. `factory state-dir` gives the answer of `factory/src/config/`. |
-| A command `factory endpoint` that prints the URL and the token | The token would be on a standard output, which a log can keep. The module reads `endpoint.json` itself. |
 | A command `factory status --json` with pause and resume commands, in place of HTTP calls from the pane | The command line would become a second API. Each poll would also start a process while the factory process answers. The pane starts a process only while no factory process answers. |
 | The task feed and the factory feed in the pane | The pane polls two routes. A feed needs the event stream of the API Server. |
 | A document view that the factory process serves | `ProjectServer` has no document method. |

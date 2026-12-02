@@ -10,7 +10,7 @@ import { until } from "../tests/support/wait.ts";
 import { connectProject } from "./server/client.ts";
 import { createFileStore } from "./storage/file-store.ts";
 
-const COMMANDS = ["run", "ui", "tracker", "mcp", "state-dir"];
+const COMMANDS = ["run", "ui", "tracker", "mcp", "state-dir", "endpoint"];
 const TEST_LIMIT_MS = 60_000;
 const SCREEN_LIMIT_MS = 15_000;
 const UI_DRAWS_A_KEY_WITHIN_MS = 300;
@@ -20,7 +20,7 @@ const projects: Project[] = [];
 afterEach(() => _closeNewestFirst(projects));
 
 describe("factory", () => {
-  test("--help prints the five commands", async () => {
+  test("--help prints the six commands", async () => {
     const { stdout, status } = await _factory(["--help"]);
 
     expect(status).toBe(0);
@@ -436,6 +436,38 @@ describe("factory state-dir", () => {
     expect(stdout).toBe("");
     expect(stderr).toStartWith("factory state-dir:");
     expect(stderr).toContain(join(project.root, "factory.yaml"));
+    project.pass();
+  });
+});
+
+describe("factory endpoint", () => {
+  test(
+    "with a factory process, it prints the URL and a token that the API Server accepts, as JSON on one line",
+    async () => {
+      const project = await _makeProject("endpoint-running", "FAC-1");
+      const factory = await startFactoryProcess(project);
+
+      const { status, stdout, stderr } = await _factory(["endpoint", "--project", project.projectDir], project);
+
+      expect({ status, stderr, lines: stdout.split("\n").length }).toEqual({ status: 0, stderr: "", lines: 2 });
+      const { url, token } = JSON.parse(stdout) as { url: string; token: string };
+      expect((await fetch(`${url}/api/v1/project`, { headers: { Authorization: `Bearer ${token}` } })).status).toBe(200);
+      expect(await factory.stop()).toBe(0);
+      project.pass();
+    },
+    TEST_LIMIT_MS,
+  );
+
+  test("with no factory process, it prints a message that names the project and ends with the status 1", async () => {
+    const project = await _makeProject("endpoint-alone", "FAC-1");
+
+    expect(await _factory(["endpoint", "--project", project.projectDir], project)).toEqual({
+      status: 1,
+      stdout: "",
+      stderr:
+        `factory endpoint: project 'endpoint-alone': no factory process runs for this project (state directory ${project.stateDir}). ` +
+        "Start it with `factory run`.\n",
+    });
     project.pass();
   });
 });

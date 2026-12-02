@@ -14,8 +14,9 @@ import { claimStateDir } from "./config/state-dir.ts";
 import { runMcpServer } from "./mcp/server.ts";
 import { createOrchestrator } from "./orchestrator/orchestrator.ts";
 import { createTaskDriver } from "./orchestrator/task-driver.ts";
-import { connectProject } from "./server/client.ts";
+import { connectProject, isAlive } from "./server/client.ts";
 import { acquireDaemonLock } from "./server/daemon-lock.ts";
+import { readEndpoint } from "./server/endpoint.ts";
 import { serveProject } from "./server/http.ts";
 import { createProjectServer } from "./server/project-server.ts";
 import type { ProjectServer } from "./server/types.ts";
@@ -31,6 +32,7 @@ const COMMANDS = {
   tracker: { summary: "Open the tracker UI of one project.", run: openTrackerUi },
   mcp: { summary: "Serve the MCP tools of one project on stdio.", run: serveMcp },
   "state-dir": { summary: "Print the state directory of one project.", run: printStateDir },
+  endpoint: { summary: "Print the URL and the token of the factory process of one project.", run: printEndpoint },
 } satisfies Record<string, { summary: string; run(projectDir: string): Promise<void> }>;
 
 const EXIT_STATUS = { ok: 0, failure: 1, invalidCommandLine: 2 } as const;
@@ -133,6 +135,18 @@ async function serveMcp(projectDir: string): Promise<void> {
 async function printStateDir(projectDir: string): Promise<void> {
   const config = await loadConfig(projectDir);
   console.log(config.stateDir);
+}
+
+async function printEndpoint(projectDir: string): Promise<void> {
+  const config = await loadConfig(projectDir);
+  const endpoint = readEndpoint(config.stateDir);
+  if (endpoint === null || !isAlive(endpoint.pid)) {
+    throw new Error(
+      `project '${config.project}': no factory process runs for this project (state directory ${config.stateDir}). ` +
+        "Start it with `factory run`.",
+    );
+  }
+  console.log(JSON.stringify({ url: endpoint.url, token: endpoint.token.reveal() }));
 }
 
 function usage(): string {
