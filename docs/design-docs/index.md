@@ -37,5 +37,6 @@ A reference holds facts about an external system or practice.
 | [task-trackers.md](../references/task-trackers.md) | Which APIs do task trackers have, and how does Obsidian show a folder of task files? |
 | [coder-workspaces.md](../references/coder-workspaces.md) | How does a program create a Coder devbox, run a command in it, and remove it? |
 | [observability.md](../references/observability.md) | Which telemetry models exist, and where do token numbers come from? |
+| [agent-runner-logging.md](../references/agent-runner-logging.md) | How do agent runners select a log destination, and which formats, metrics, and fields do they write? |
 | [harness-engineering.md](../references/harness-engineering.md) | How does a repository stay usable for agents, and how do its docs stay true? |
 | [ui-and-stack.md](../references/ui-and-stack.md) | What do Bun and OpenTUI give, and which other stacks exist? |
