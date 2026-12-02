@@ -356,7 +356,6 @@ class Driver implements TaskDriver {
     const info = withNewSession(this.sessionInfos.get(key), { sessionId: session.sessionId, harness, model });
     this.recordSessionInfoOfTask(key, info);
     const run: Run = {
-      workspace,
       session,
       end: null,
       stream: this.readStream(key, facts, info, session.start(prompt)).then((end) => {
@@ -533,7 +532,6 @@ class Step {
 }
 
 interface Run {
-  workspace: Workspace;
   session: AgentSession;
   end: SessionEnd | null;
   stream: Promise<void>;
