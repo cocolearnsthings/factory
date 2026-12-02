@@ -437,8 +437,9 @@ packages into `factory/node_modules/`, when they are absent.
 | `./dev test:devbox` | The devbox environment works on a real Coder deployment. `./dev check` does not run it. |
 | `./dev demo:setup` | Nothing. It builds the executable and makes the project of the demo new in `demo/working/`. |
 | `./dev demo` | The whole system works. It builds first. See "The end-to-end test". |
+| `./dev demo:logs` | Each logger type writes each event and each metric of a task that completes. It builds first, and runs the demo project one time with each `logger.type`. It needs `/usr/bin/otelcol-contrib`. See "The log check". |
 | `./dev screenshots` | Nothing. It copies four screens of the last demo run to `docs/images/`. |
-| `./dev check` | All of the above except `check:package`, `test:devbox`, `demo:setup`, and `screenshots`, in this order: `typecheck`, `check:imports`, `check:leftovers`, `check:docs`, `test`, `demo`. A change is done when it exits with the status 0. |
+| `./dev check` | All of the above except `check:package`, `test:devbox`, `demo:setup`, `demo:logs`, and `screenshots`, in this order: `typecheck`, `check:imports`, `check:leftovers`, `check:docs`, `test`, `demo`. A change is done when it exits with the status 0. |
 
 Each command of this file ran on Linux, except `./dev test:devbox`.
 
@@ -496,6 +497,22 @@ status is 0 only then. `demo/last-run/result.txt` holds the same lines, and
 Five runs that passed took 61 to 97 seconds and cost 0.019 to 0.035 USD
 each. The cost is a lower limit, because a session that the stop ends has
 no token count.
+
+### The log check
+
+```sh
+./dev demo:logs
+```
+
+`./dev demo:logs` runs the demo project four times, one time with each
+`logger.type`, with no terminal and the real `claude`. Each run waits until
+the task DEMO-6 is `done`, then sends SIGTERM and reads the log. For `otlp`
+the script starts `/usr/bin/otelcol-contrib` with a file exporter and reads
+that file. The table has one row for each event and each metric, and one
+column for each logger type: `present`, `absent`, or `not expected`. A
+failure event is `not expected`. The last line is
+`demo:logs: 4 of 4 loggers, 0 absent`, and the exit status is 0 only then.
+`./dev check` does not run this script.
 
 ### The screenshots
 

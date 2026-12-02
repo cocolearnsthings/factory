@@ -70,6 +70,7 @@ const DEMO_MAY_IMPORT: readonly string[] = [
   "src/agent-runner/types.ts",
   "src/config/load.ts",
   "src/config/types.ts",
+  "src/logger/events.ts",
   "src/logger/index.ts",
   "src/server/client.ts",
   "src/server/types.ts",

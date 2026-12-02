@@ -14,6 +14,7 @@
     "test:devbox": "bun test ./tests/devbox",
     "demo": "bun run build && bun ../demo/run.ts",
     "demo:setup": "bun run build && bun ../demo/setup.ts",
+    "demo:logs": "bun run build && bun ../demo/logs.ts",
     "screenshots": "bun ../demo/screenshots.ts",
     "check": "bun run typecheck && bun run check:imports && bun run check:leftovers && bun run check:docs && bun run test && bun run demo"
   },

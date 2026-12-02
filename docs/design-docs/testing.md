@@ -155,6 +155,7 @@ executable. `./dev demo` runs it.
 | --- | --- |
 | `demo/setup.ts` | Makes the working directory. It removes the working directory and the workspaces of the run before. It fails with the name of the missing item when `git` or `claude` is absent, and when a factory process of the demo lives. |
 | `demo/run.ts` | The demo run |
+| `demo/logs.ts` | The log check. It runs the demo project one time with each `logger.type`, until the task DEMO-6 is `done`. For `otlp` it starts `/usr/bin/otelcol-contrib` with a file exporter. It prints one row for each event and each metric of `factory/src/logger/events.ts`: `present`, `absent`, or `not expected`. A failure event, and an event that a run with one completed task does not cause, is `not expected`. `./dev demo:logs` runs it. `./dev check` does not run it. |
 | `demo/processes.ts` | Reads the processes of the machine, so that the demo run can tell which harness process stays after a stop |
 | `demo/screenshots.ts` | Copies four screens of the last demo run to `docs/images/`, for `README.md`. It fails when the last demo run did not pass. `./dev screenshots` runs it. |
 | `demo/seed/` | The application, the spec `factory.yaml`, 9 task files, and the prompt file |
