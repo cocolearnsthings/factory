@@ -3,7 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { chmodSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { makeFakeAgentRuntime } from "../../tests/fixtures/fake-agent-runtime.ts";
+import { type FakeAgentRuntime, type FixturePlan, makeFakeAgentRuntime } from "../../tests/fixtures/fake-agent-runtime.ts";
 import { editTask, readTask, writeTask } from "../../tests/support/tasks.ts";
 import { until } from "../../tests/support/wait.ts";
 import { type AgentEvent, LEAD_AGENT, type RequestedStatus } from "../agent-runner/types.ts";
@@ -11,6 +11,7 @@ import type { Status } from "../tracker/types.ts";
 import { scheduledJobPrompt } from "./prompt.ts";
 import { createTaskDriver } from "./task-driver.ts";
 import { makeRig, type Rig, type RigOptions } from "./test-programs/rig.ts";
+import type { TaskDriver } from "./types.ts";
 
 let openRig: Rig | undefined;
 afterEach(async () => {
@@ -762,9 +763,7 @@ describe("recover and shutdown", () => {
     await rig.taskDriver.shutdown();
     expect(await Promise.all(["FAC-1", "FAC-3", "FAC-4"].map(rig.statusOf))).toEqual(["inProgress", "inProgress", "inProgress"]);
 
-    const fixture = makeFakeAgentRuntime({ root: rig.fixture.root, plan: () => "hang" });
-    const taskDriver = createTaskDriver({ config: rig.config, tracker: rig.tracker, runtime: fixture.runtime, store: rig.store });
-    rig.project.onClose(() => taskDriver.shutdown());
+    const { fixture, taskDriver } = _makeTaskDriverAfterRestart(rig, "hang");
     await taskDriver.recover();
 
     expect([...taskDriver.liveTasks.values()].map(({ task, status, retries }) => [task.id, status, retries])).toEqual([
@@ -776,6 +775,28 @@ describe("recover and shutdown", () => {
       return [...taskDriver.liveTasks.values()].every(({ status }) => status === "running");
     }, _limit("the new task driver runs each task"));
     expect(fixture.calls.filter((call) => call.op === "prepare").map((call) => call.key)).toEqual(["FAC-1", "FAC-3"]);
+    rig.project.pass();
+  });
+
+  test("a task that waits for a retry after a restart, and that a human moves to cancelled, gets one teardown", async () => {
+    const rig = await _makeRig({ name: "driver-recover-cancelled", tasks: ["FAC-1"], config: { retryDelayMs: 60_000 }, script: { plan: () => "hang" } });
+    await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
+    await rig.taskDriver.shutdown();
+    _collectWarnings();
+    const { fixture, taskDriver } = _makeTaskDriverAfterRestart(rig, "failPrepare");
+    await taskDriver.recover();
+    await until(async () => {
+      await taskDriver.run();
+      return taskDriver.liveTasks.get("FAC-1")?.status === "awaitingRetry";
+    }, _limit("the task FAC-1 waits for a retry"));
+    expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(true);
+
+    rig.move("FAC-1", "cancelled");
+    await taskDriver.run();
+    await taskDriver.shutdown();
+
+    expect(fixture.calls.filter((call) => call.op === "teardown").map((call) => call.key)).toEqual(["FAC-1"]);
+    expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(false);
     rig.project.pass();
   });
 
@@ -1030,6 +1051,13 @@ const EVENT_HEADER = (factoryId: string) => ({ factoryId, eventId: expect.any(St
 async function _makeRig(options: RigOptions): Promise<Rig> {
   openRig = await makeRig(options);
   return openRig;
+}
+
+function _makeTaskDriverAfterRestart(rig: Rig, plan: FixturePlan): { fixture: FakeAgentRuntime; taskDriver: TaskDriver } {
+  const fixture = makeFakeAgentRuntime({ root: rig.fixture.root, plan: () => plan });
+  const taskDriver = createTaskDriver({ config: rig.config, tracker: rig.tracker, runtime: fixture.runtime, store: rig.store });
+  rig.project.onClose(() => taskDriver.shutdown());
+  return { fixture, taskDriver };
 }
 
 function _limit(what: string): { ms: number; what: string } {

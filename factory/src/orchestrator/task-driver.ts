@@ -286,10 +286,9 @@ class Driver implements TaskDriver {
   private close(step: Step, id: TaskId, event: LiveTaskEvent, status: Status | null): void {
     step.apply(id, event);
     this.runtime.trackerTools.closeAndForgetRequestedStatus({ task: id });
-    const workspace = this.workspaces.get(id);
     this.workspaces.delete(id);
     this.blocked.delete(id);
-    if (workspace && (status === "done" || status === "cancelled")) this.teardownOutsideSteps(id, id);
+    if (status === "done" || status === "cancelled") this.teardownOutsideSteps(id, id);
   }
 
   private async prepare(key: string, shutdown: AbortSignal): Promise<Workspace> {
