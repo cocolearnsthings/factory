@@ -10,7 +10,7 @@ import { until } from "../tests/support/wait.ts";
 import { connectProject } from "./server/client.ts";
 import { createFileStore } from "./storage/file-store.ts";
 
-const COMMANDS = ["run", "ui", "tracker", "mcp"];
+const COMMANDS = ["run", "ui", "tracker", "mcp", "state-dir"];
 const TEST_LIMIT_MS = 60_000;
 const SCREEN_LIMIT_MS = 15_000;
 const UI_DRAWS_A_KEY_WITHIN_MS = 300;
@@ -20,7 +20,7 @@ const projects: Project[] = [];
 afterEach(() => _closeNewestFirst(projects));
 
 describe("factory", () => {
-  test("--help prints the four commands", async () => {
+  test("--help prints the five commands", async () => {
     const { stdout, status } = await _factory(["--help"]);
 
     expect(status).toBe(0);
@@ -417,6 +417,27 @@ describe("factory run", () => {
     },
     TEST_LIMIT_MS,
   );
+});
+
+describe("factory state-dir", () => {
+  test("a project with a factory.yaml gives its state directory on one line", async () => {
+    const project = await _makeProject("state-dir-known", "FAC-1");
+
+    expect(await _factory(["state-dir", "--project", project.projectDir], project)).toEqual({ status: 0, stdout: `${project.stateDir}\n`, stderr: "" });
+    project.pass();
+  });
+
+  test("a directory with no factory.yaml ends it with the status 1 and the cause in the output", async () => {
+    const project = await _makeProject("state-dir-unknown", "FAC-1");
+
+    const { status, stdout, stderr } = await _factory(["state-dir", "--project", project.root], project);
+
+    expect(status).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toStartWith("factory state-dir:");
+    expect(stderr).toContain(join(project.root, "factory.yaml"));
+    project.pass();
+  });
 });
 
 describe("factory ui", () => {
