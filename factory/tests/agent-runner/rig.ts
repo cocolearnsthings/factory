@@ -65,6 +65,7 @@ export async function makeRig(options: { name: string; tasks: readonly string[] 
     agent: {
       model: "haiku",
       promptFile: join(FIXTURES_DIR, "blueprints", `${prompt}.md`),
+      autoCompactTokens: 280_000,
       tools: [trackerTools.open({ task: taskId })],
     },
   });

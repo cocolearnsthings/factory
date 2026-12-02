@@ -34,7 +34,11 @@ export type WorkspaceSpec =
 export type HarnessType = 'claude' | 'codex';
 export interface HarnessSpec { type: HarnessType; command: string[] }
 
-export interface AgentSpec { model: string; promptFile: string; tools: McpHttpServer[] }
+/**
+ * `autoCompactTokens` is the context size, in tokens, at which the harness
+ * compacts the context of an agent into a summary.
+ */
+export interface AgentSpec { model: string; promptFile: string; autoCompactTokens: number; tools: McpHttpServer[] }
 export interface McpHttpServer { name: string; url: string; headers: Record<string, string> }
 
 /**

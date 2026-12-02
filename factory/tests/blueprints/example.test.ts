@@ -13,6 +13,7 @@ test("`blueprints/example/factory.yaml` loads, and its prompt file is the bundle
   expect(config.agent).toEqual({
     model: "opus",
     promptFile: join(BLUEPRINTS_DIR, "lead.md"),
+    autoCompactTokens: 280_000,
     tools: [
       { name: "confluence", url: "https://mcp.example.com/confluence", headers: { Authorization: "Bearer <token>" } },
       { name: "slack", url: "https://mcp.example.com/slack", headers: { Authorization: "Bearer <token>" } },

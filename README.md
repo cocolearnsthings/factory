@@ -109,6 +109,7 @@ Each other key has a default:
 | `workspace.baseBranch` | `main`. It is a branch of the remote `origin`. The branch of each task starts from it, and a merge of a task goes into it. |
 | `workspace.setupCommand` | No command. Set a command to make each workspace ready for the agent. See "Make each workspace ready". |
 | `harness` | `{ type: claude, command: [claude] }`. It is the agent program, `claude` or `codex`, and the command that starts it. |
+| `agent.autoCompactTokens` | `280000`. The harness compacts the context of an agent into a summary when the context has this number of tokens. |
 | `agent.tools` | `[]`. It lists the tool servers that the agent gets in addition to the tracker tools. |
 | `stateDir` | `~/.local/state/factory/<project>`. It holds the stored events, the log, and the worktrees. See "Where Factory keeps its files". |
 | `slots` | 3 sessions at one time |

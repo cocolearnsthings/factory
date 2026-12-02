@@ -34,7 +34,7 @@ const tools: McpHttpServer[] = words === null ? [] : [words.entry];
 const spec: Spec = {
   workspace: { type: "worktree", repo: project.projectDir, baseBranch: "main", setupCommand: null, root: join(project.root, "workspaces") },
   harness: { type: "codex", command: CODEX_COMMAND },
-  agent: { model: options.model ?? "gpt-6-luna", promptFile: project.promptFile, tools },
+  agent: { model: options.model ?? "gpt-6-luna", promptFile: project.promptFile, autoCompactTokens: 280_000, tools },
 };
 const workspace: Workspace = {
   type: "worktree",

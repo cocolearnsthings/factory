@@ -22,7 +22,11 @@ export const claudeAdapter: HarnessAdapter = {
     await copyWorkspaceFiles(workspaceFiles, base, exec);
     const toolServers = await writeToolServersToPrivateFile(spec.agent.tools, base, exec);
     try {
-      const program = await exec({ ...base, argv: [...argv, ...toolServers.argumentsThatMustBeLast] });
+      const program = await exec({
+        ...base,
+        argv: [...argv, ...toolServers.argumentsThatMustBeLast],
+        entireEnv: { ...base.entireEnv, CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(spec.agent.autoCompactTokens) },
+      });
       return new ClaudeSession(sessionId, program, toolServers.remove);
     } catch (error) {
       await toolServers.remove();

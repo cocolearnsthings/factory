@@ -174,7 +174,7 @@ function _specOf(workspace: DevboxSpec): Spec {
   return {
     workspace,
     harness: { type: "claude", command: ["claude"] },
-    agent: { model: "haiku", promptFile: "/unused/implementer.md", tools: [] },
+    agent: { model: "haiku", promptFile: "/unused/implementer.md", autoCompactTokens: 280_000, tools: [] },
   };
 }
 

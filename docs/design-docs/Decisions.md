@@ -146,8 +146,9 @@ selects a blueprint.
 | `config-9` | `project.json` in the state directory names the project directory that owns it. `factory run` writes it. The 8 digits of a unique name are the first digits of the SHA-256 of the real path of the project directory. A project directory with no `factory.yaml` owns nothing. A `stateDir` key that gives the state directory of a different project is an error. | [project-config.md](project-config.md) | planner, not confirmed |
 | `config-10` | The key of the base branch is `workspace.baseBranch`. The key of the setup command is `workspace.setupCommand`, a list with the program and its arguments. Its default is no command. | [project-config.md](project-config.md) | human lead |
 | `config-11` | The address of the Coder deployment is the key `workspace.coderUrl` of a `devbox` workspace. It has no default, and no variable of the environment replaces it. | [project-config.md](project-config.md) | human lead |
-| `config-12` | The smallest `factory.yaml` sets `agent.model` and `agent.promptFile` only. The defaults are `tracker.dir` `.factory/tasks`, `tracker.idPrefix` `TASK`, `workspace` `{ type: worktree }`, `harness` `{ type: claude, command: [claude] }`, and `agent.tools` `[]`. | [project-config.md](project-config.md) | planner, not confirmed |
+| `config-12` | The smallest `factory.yaml` sets `agent.model` and `agent.promptFile` only. The defaults are `tracker.dir` `.factory/tasks`, `tracker.idPrefix` `TASK`, `workspace` `{ type: worktree }`, `harness` `{ type: claude, command: [claude] }`, `agent.autoCompactTokens` `280000`, and `agent.tools` `[]`. | [project-config.md](project-config.md) | planner, not confirmed |
 | `config-13` | The key of `factory.yaml` that holds the model, the prompt file, and the tool servers is `agent`. The type is `AgentSpec`. The word blueprint names only a workflow file of `workspaceFiles.blueprints`. | [project-config.md](project-config.md) | human lead |
+| `config-14` | The harness compacts the context of each agent at `agent.autoCompactTokens` tokens. The default is 280000. | [project-config.md](project-config.md) | human lead |
 
 ### Factory Storage
 

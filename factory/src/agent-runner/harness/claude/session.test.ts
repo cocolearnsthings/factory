@@ -328,7 +328,7 @@ describe("claude session: launch", () => {
   );
 
   test(
-    "a new session has its ID after launch, before the prompt, and the harness gets --session-id and only the variables of the workspace command",
+    "a new session has its ID after launch, before the prompt, and the harness gets --session-id, the variables of the workspace command, and `agent.autoCompactTokens` as the only other variable",
     async () => {
       rig = await _makeRig("claude-new-session");
 
@@ -339,7 +339,7 @@ describe("claude session: launch", () => {
       const launch = rig.harnessCommand();
       expect(idAfterLaunch).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       expect(launch.argv.slice(launch.argv.indexOf("--session-id")).slice(0, 2)).toEqual(["--session-id", idAfterLaunch]);
-      expect(launch.entireEnv).toEqual(rig.workspace.startHarnessCommand(rig.spec).entireEnv);
+      expect(launch.entireEnv).toEqual({ ...rig.workspace.startHarnessCommand(rig.spec).entireEnv, CLAUDE_CODE_AUTO_COMPACT_WINDOW: "280000" });
       expect(launch.entireEnv.TMPDIR).toBe(rig.privateFilesRoot);
       rig.project.pass();
     },
@@ -455,7 +455,7 @@ async function _makeRig(name: string, harnessCommand: string[] = CLAUDE): Promis
   const spec: Spec = {
     workspace: { type: "worktree", repo: project.projectDir, baseBranch: "main", setupCommand: null, root: join(project.root, "workspaces") },
     harness: { type: "claude", command: harnessCommand },
-    agent: { model: "haiku", promptFile: project.promptFile, tools: [] },
+    agent: { model: "haiku", promptFile: project.promptFile, autoCompactTokens: 280_000, tools: [] },
   };
   const commands: Command[] = [];
   let harnessOutput = "";

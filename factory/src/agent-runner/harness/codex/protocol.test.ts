@@ -14,7 +14,7 @@ import { CODEX_COMMAND, type CodexSchema, drainSoThatAFullPipeDoesNotStopTheProg
 
 const ANSWER_LIMIT_MS = 30_000;
 const TOOL_SERVER: McpHttpServer = { name: "tracker", url: "http://127.0.0.1:41001/mcp", headers: { Authorization: "Bearer MARKER-not-a-secret-codex-protocol" } };
-const AGENT: AgentSpec = { model: "gpt-test", promptFile: "/projects/demo/.factory/implementer.md", tools: [TOOL_SERVER] };
+const AGENT: AgentSpec = { model: "gpt-test", promptFile: "/projects/demo/.factory/implementer.md", autoCompactTokens: 280_000, tools: [TOOL_SERVER] };
 const SERVER_REQUESTS = [
   { method: "item/commandExecution/requestApproval", params: {}, response: "CommandExecutionRequestApprovalResponse.json" },
   { method: "item/fileChange/requestApproval", params: {}, response: "FileChangeRequestApprovalResponse.json" },
@@ -32,7 +32,7 @@ afterEach(async () => {
 });
 
 describe("codex protocol: the messages of the adapter", () => {
-  test("thread/start holds the directory, the model and the instructions of the agent, the trust posture, the tool servers, and the trust of the directory", () => {
+  test("thread/start holds the directory, the model and the instructions of the agent, the trust posture, the tool servers, the token limit of `agent.autoCompactTokens`, and the trust of the directory", () => {
     const call = threadStart("/workspaces/FAC-1", AGENT, "You are the implementer.");
 
     expect(call).toEqual({
@@ -45,6 +45,7 @@ describe("codex protocol: the messages of the adapter", () => {
         sandbox: "danger-full-access",
         config: {
           "mcp_servers.tracker": { url: TOOL_SERVER.url, http_headers: TOOL_SERVER.headers },
+          model_auto_compact_token_limit: 280_000,
           projects: { "/workspaces/FAC-1": { trust_level: "trusted" } },
         },
       },
