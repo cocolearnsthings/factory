@@ -126,56 +126,145 @@ for (const [command, before, after] of [
   })
 }
 
-type World = { loop: string; tasks: readonly object[] }
+for (const [fault, cause] of [
+  ['noEndpointFile', 'The file /state/demo/endpoint.json does not exist.'],
+  ['status401', 'The factory process answered `GET /api/v1/project` with the status 401.'],
+  ['refusedConnection', 'The factory process of `endpoint.json` does not answer.'],
+  ['stateDirFails', 'factory state-dir: /project/factory.yaml: the file does not exist.'],
+  ['factoryNotOnPath', 'The command `factory state-dir` did not start. Put the executable `factory` on PATH.'],
+] as const) {
+  test(`with the fault ${fault}, the pane names factory run, and shows the data after the fault ends`, async ($, on) => {
+    const clock = mock.clock(on)
+    const factory = _makeFactory(on, { loop: 'running', tasks: TASKS, fault })
+    await $.session.start(SESSION)
+    await clock.settle()
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+
+    expect((await ui.findAll({ type: 'Text' })).map(({ text }) => text)).toEqual([
+      'No factory process answers.',
+      cause,
+      'Run `factory run` in the project directory.',
+    ])
+    expect(factory.statuses).toEqual(['factory: no process'])
+
+    delete factory.world.fault
+    await clock.advance(2000)
+
+    expect(await ui.find({ type: 'Text', text: 'loop running' })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /factory run/ })).toBeUndefined()
+    expect(factory.statuses.at(-1)).toBe('factory: 1 running, 1 needsInput')
+    await ui.unmount()
+  })
+}
+
+test('/factory says why, when no surface draws the pane', async ($, on) => {
+  const clock = mock.clock(on)
+  _makeFactory(on, { loop: 'running', tasks: TASKS, paneWaits: 'the terminal has 100 columns' })
+  await $.session.start(SESSION)
+  await clock.settle()
+
+  const answer = await $.command.run({
+    command: 'factory',
+    args: '',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 100 },
+  })
+
+  expect(answer).toEqual({ text: 'The pane "Factory" is not drawn: the terminal has 100 columns' })
+})
+
+test('/factory confirms, when a surface draws the pane', async ($, on) => {
+  const clock = mock.clock(on)
+  _makeFactory(on, { loop: 'running', tasks: TASKS })
+  await $.session.start(SESSION)
+  await clock.settle()
+
+  const answer = await $.command.run({
+    command: 'factory',
+    args: '',
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 200 },
+  })
+
+  expect(answer).toEqual({ text: 'The pane "Factory" is open.' })
+})
+
+test('the pane declines a value that an earlier version stored', async ($, on) => {
+  on('state.get', () => ({ value: { value: { kind: 'live', loop: 'OLD' }, version: 1 } }))
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+
+  expect((await ui.findAll({ type: 'Text' })).map(({ text }) => text)).toEqual([
+    'The pane connects to the factory process.',
+  ])
+  await ui.unmount()
+})
+
+type World = {
+  loop: string
+  tasks: readonly object[]
+  fault?: 'noEndpointFile' | 'status401' | 'refusedConnection' | 'stateDirFails' | 'factoryNotOnPath'
+  paneWaits?: string
+}
 
 /** Stands for the engine and for a factory process that answers at `URL` with `TOKEN`. */
 function _makeFactory(on: On, world: World) {
   const requests: { method: string; url: string; authorization: string | undefined }[] = []
   const statuses: (string | undefined)[] = []
   const toasts: string[] = []
-  on('ui.toast', (_, e) => {
-    toasts.push(e.text)
-
-    return { value: undefined }
-  })
   on('command.register', () => ({ value: { command: 'factory' } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.open', () => ({
+    value: world.paneWaits === undefined ? { isPlaced: true } : { isPlaced: false, reason: world.paneWaits },
+  }))
   on('ui.status', (_, e) => {
     statuses.push(e.text)
 
     return { value: undefined }
   })
-  on('process.run', (_, e) => ({
-    value: {
-      exitCode: e.argv.join(' ') === 'factory state-dir' ? 0 : 2,
-      stdout: '/state/demo\n',
-      stderr: '',
-      isStdoutTruncated: false,
-      isStderrTruncated: false,
-    },
-  }))
+  on('ui.toast', (_, e) => {
+    toasts.push(e.text)
+
+    return { value: undefined }
+  })
+  on('process.run', (_, e) => {
+    if (world.fault === 'factoryNotOnPath') throw new Error('spawn factory ENOENT')
+    const fails = world.fault === 'stateDirFails' || e.argv.join(' ') !== 'factory state-dir'
+
+    return {
+      value: {
+        exitCode: fails ? 1 : 0,
+        stdout: fails ? '' : '/state/demo\n',
+        stderr: fails ? 'factory state-dir: /project/factory.yaml: the file does not exist.\n' : '',
+        isStdoutTruncated: false,
+        isStderrTruncated: false,
+      },
+    }
+  })
   on('fs.read', (_, e) =>
-    e.path === '/state/demo/endpoint.json'
+    e.path === '/state/demo/endpoint.json' && world.fault !== 'noEndpointFile'
       ? { value: JSON.stringify({ url: URL, token: TOKEN, pid: 1 }) }
       : { deny: 'ENOENT' },
   )
   on('http.fetch', (_, e) => {
     const method = e.init?.method ?? 'GET'
     requests.push({ method, url: e.url, authorization: e.init?.headers?.Authorization })
-    if (method === 'POST' && e.url === `${URL}/api/v1/project/pause`) world.loop = 'paused'
-    if (method === 'POST' && e.url === `${URL}/api/v1/project/resume`) world.loop = 'running'
-    const isCommand = method === 'POST' && e.url.startsWith(`${URL}/api/v1/project/`)
-    const body = isCommand
-      ? {}
-      : e.url === `${URL}/api/v1/project` ? { state: world.loop } : e.url === `${URL}/api/v1/tasks` ? world.tasks : null
+    if (world.fault === 'refusedConnection') throw new Error('ECONNREFUSED')
+    if (world.fault === 'status401') return { value: { status: 401, ok: false, headers: {}, text: '' } }
+    const answers: Record<string, () => unknown> = {
+      [`GET ${URL}/api/v1/project`]: () => ({ state: world.loop }),
+      [`GET ${URL}/api/v1/tasks`]: () => world.tasks,
+      [`POST ${URL}/api/v1/project/pause`]: () => ({ state: (world.loop = 'paused') }),
+      [`POST ${URL}/api/v1/project/resume`]: () => ({ state: (world.loop = 'running') }),
+    }
+    const answer = answers[`${method} ${e.url}`]
 
     return {
       value: {
-        status: body === null ? 404 : 200,
-        ok: body !== null,
+        status: answer === undefined ? 404 : 200,
+        ok: answer !== undefined,
         headers: {},
-        text: JSON.stringify(body),
+        text: JSON.stringify(answer?.() ?? null),
       },
     }
   })
