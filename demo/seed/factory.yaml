@@ -18,7 +18,6 @@ workspaceFiles:
     - ../../blueprints/roles/planner.md
     - ../../blueprints/roles/implementer.md
     - ../../blueprints/roles/reviewer.md
-    - ../../blueprints/roles/merge.md
     - ../../blueprints/roles/explorer.md
     - ../../blueprints/roles/prototyper.md
     - ../../blueprints/roles/investigator.md

@@ -9,10 +9,10 @@ task. The factory process checks no step of the lead.
 
 | Blueprint | The lead does | Roles | Skills |
 | --- | --- | --- | --- |
-| `implement` | Plan, implement, and review in cycles. Merge the change. | `planner`, `implementer`, `reviewer`, `merge` | `write-good-software` |
-| `plan` | Explore from more than one point of view. Prototype the options. Write a design document with a verification strategy. Ask a human until the human approves. Create the tasks. | `explorer`, `prototyper`, `merge` | `write-good-software`, `technical-writing` |
-| `debug` | Give each symptom to one investigator. Find the root cause. Find the other tasks with the same cause. Correct the cause one time. | `investigator`, `implementer`, `reviewer`, `merge` | `write-good-software` |
-| `hillclimb` | Build the benchmark tooling if the repository has none. Then, in rounds: propose one change, run the benchmark, compare with the baseline, keep or discard. | `planner`, `implementer`, `reviewer`, `benchmarker`, `merge` | `write-good-software` |
+| `implement` | Plan, implement, and review in cycles. Leave the reviewed change on the task branch. | `planner`, `implementer`, `reviewer` | `write-good-software` |
+| `plan` | Explore from more than one point of view. Prototype the options. Write a design document with a verification strategy. Ask a human until the human approves. Ask a human to merge it. Create the tasks. | `explorer`, `prototyper` | `write-good-software`, `technical-writing` |
+| `debug` | Give each symptom to one investigator. Find the root cause. Find the other tasks with the same cause. Correct the cause one time. | `investigator`, `implementer`, `reviewer` | `write-good-software` |
+| `hillclimb` | Build the benchmark tooling if the repository has none. Then, in rounds: propose one change, run the benchmark, compare with the baseline, keep or discard. | `planner`, `implementer`, `reviewer`, `benchmarker` | `write-good-software` |
 
 A project lists the blueprint files, the role files, and the skills in the
 key `workspaceFiles` of `factory.yaml`. At each launch, the Claude adapter
@@ -196,7 +196,7 @@ devbox factory also deletes the branch of the task.
 | No blueprint | `lead.md`, or a prompt file of the project | Not set | Names nothing |
 
 `blueprints/example/factory.yaml` is the second set-up. It lists the four
-blueprints, the eight roles, and the skills `write-good-software` and
+blueprints, the seven roles, and the skills `write-good-software` and
 `technical-writing`. `demo/seed/factory.yaml` lists the same files and
 keeps its own prompt file.
 
@@ -391,11 +391,11 @@ process. [project-config.md](project-config.md) has those errors.
   the branch of the task and the base branch. With Claude Code alone, the
   prompt has no such section, and the lead takes the base branch from the
   task text, then from the instruction files of the repository.
-- **The merge.** Each project has a remote `origin`. `merge` pushes the
-  task branch, opens a pull request into the base branch with `gh`, and
-  merges it. A merge is complete when `origin` has it. `merge` does not
-  move the local base branch of the human. With no `origin`, or with an
-  `origin` that `gh` cannot reach, `merge` reports `blocked`.
+- **The merge.** No lead merges. A task ends with the reviewed change on
+  its task branch, and a human merges it into the base branch on `origin`.
+  The `plan` lead asks a human to merge the design document, and creates
+  the tasks in the session that gets the answer, because the branch of a
+  new task starts from the base branch on `origin`.
 - **Tasks with the same cause.** An agent has no tool that lists the tasks.
   The `debug` lead
   finds related work in the `factory/*` branches and writes the list of
@@ -467,9 +467,5 @@ through the factory process, and the copy in a devbox workspace.
 - **Tracker tools for `debug`.** A tool that lists the tasks by status, and
   a `taskId` argument of `update_task` for a comment on a different task,
   let the lead write to each task with the same cause.
-- **A remote that is not on GitHub.** `merge` uses `gh`. A project whose
-  `origin` is a bare repository or a different host gets `blocked` from
-  `merge`. A `git push origin <task branch>:<base>` path can serve such a
-  project.
 - **The author of an update.** An `author` field of `TaskUpdate` removes the
   `Agent:` line of the `plan` lead.
