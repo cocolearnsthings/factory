@@ -793,7 +793,7 @@ describe("recover and shutdown", () => {
     expect(existsSync(join(rig.fixture.root, "FAC-1"))).toBe(true);
 
     rig.move("FAC-1", "cancelled");
-    await taskDriver.run();
+    await taskDriver.check();
     await taskDriver.shutdown();
 
     expect(fixture.calls.filter((call) => call.op === "teardown").map((call) => call.key)).toEqual(["FAC-1"]);
