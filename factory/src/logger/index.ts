@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { type EventName, type EventRow, EVENTS, type MetricRow } from "./events.ts";
 import { jsonlSink } from "./jsonl.ts";
+import { otlpSink } from "./otlp.ts";
 import { textSink } from "./text.ts";
 import type { FieldValue, Logger, LoggerSpec, Metric, MetricsSnapshot, OwnedLogger, Sink } from "./types.ts";
 
@@ -43,7 +44,7 @@ export interface TextStream {
   write(text: string): unknown;
 }
 
-function sinkOf(spec: LoggerSpec, options: { stateDir: string; stderr: TextStream }): Sink {
+function sinkOf(spec: LoggerSpec, options: { stateDir: string; project: string; stderr: TextStream }): Sink {
   const appendTo = (file: string) => (line: string) => {
     mkdirSync(options.stateDir, { recursive: true, mode: 0o700 });
     appendFileSync(join(options.stateDir, file), line, { mode: 0o600 });
@@ -56,7 +57,7 @@ function sinkOf(spec: LoggerSpec, options: { stateDir: string; stderr: TextStrea
     case "jsonl":
       return jsonlSink(appendTo(LOG_FILES.jsonl));
     case "otlp":
-      throw new Error("the logger type `otlp` has no sink in this build. Set `logger.type` to file, stderr, or jsonl.");
+      return otlpSink({ endpoint: spec.endpoint, project: options.project });
   }
 }
 

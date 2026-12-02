@@ -210,7 +210,9 @@ records in memory and posts them together with the metrics, at each interval
 and at `close`. It sends a counter as a cumulative monotonic sum and a
 duration as a cumulative histogram with a count, a sum, a minimum, and a
 maximum. It sends the project as the resource attribute `factory.project`
-and the name `factory` as `service.name`.
+and the name `factory` as `service.name`. A post has an answer limit of 10
+seconds, so that `close` ends when the collector does not answer. A post
+that fails loses its records.
 
 ### Rules
 
