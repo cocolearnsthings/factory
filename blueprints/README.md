@@ -26,7 +26,7 @@ Code. See "Run a blueprint with Claude Code alone".
 | `roles/planner.md` | Writes a plan of small steps with one proof for each step. Changes no file. |
 | `roles/implementer.md` | Makes the change from a plan and commits each step on the task branch. |
 | `roles/reviewer.md` | Compares a change with the task and the plan, runs the checks, and gives a verdict. Changes no code. |
-| `roles/merge.md` | Puts the task branch on the base branch of the remote `origin`, through a pull request. |
+| `roles/merge.md` | Opens a pull request from the task branch into the base branch on the remote `origin`, and squash-merges it. |
 | `roles/explorer.md` | Answers one question from one point of view, with a source for each statement. |
 | `roles/prototyper.md` | Builds one option as throwaway code in a scratch directory and reports what the run showed. |
 | `roles/investigator.md` | Follows one symptom back to the first wrong place. Corrects nothing. |

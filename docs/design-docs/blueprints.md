@@ -393,7 +393,7 @@ process. [project-config.md](project-config.md) has those errors.
   task text, then from the instruction files of the repository.
 - **The merge.** Each project has a remote `origin`. `merge` pushes the
   task branch, opens a pull request into the base branch with `gh`, and
-  merges it. A merge is complete when `origin` has it. `merge` does not
+  squash-merges it. A merge is complete when `origin` has it. `merge` does not
   move the local base branch of the human. With no `origin`, or with an
   `origin` that `gh` cannot reach, `merge` reports `blocked`.
 - **Tasks with the same cause.** An agent has no tool that lists the tasks.

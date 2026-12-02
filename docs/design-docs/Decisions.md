@@ -128,7 +128,7 @@ selects a blueprint.
 | `blueprints-11` | The copy goes to `.claude/blueprints/factory/`, `.claude/agents/factory/`, and `.claude/skills/<skill>/`. A `.gitignore` in each directory hides it from git. The Claude adapter sends one tar archive on stdin of one `sh` command through `exec`. Each launch removes the target directories and writes them new. A file that the repository tracks at a target path fails the launch with `failed`, and the launch changes no file. | [blueprints.md](blueprints.md) | planner, not confirmed |
 | `blueprints-12` | A blueprint name with no file moves the task to `needsInput`. The lead never uses a different blueprint in its place. | [blueprints.md](blueprints.md) | planner, not confirmed |
 | `blueprints-13` | A merge of a task goes into the base branch and is complete when `origin` has it. The `merge` role has no local merge. With no `origin` it reports `blocked`. | [blueprints.md](blueprints.md) | human lead |
-| `blueprints-14` | The `merge` role merges through a pull request of `gh`. A project whose `origin` is not on GitHub gets `blocked` from `merge`. | [blueprints.md](blueprints.md) | human lead |
+| `blueprints-14` | The `merge` role merges through a pull request of `gh`, always with a squash merge. A project whose `origin` is not on GitHub gets `blocked` from `merge`. | [blueprints.md](blueprints.md) | human lead |
 
 ### Project Config
 
