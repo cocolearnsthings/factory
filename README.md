@@ -430,7 +430,7 @@ packages into `factory/node_modules/`, when they are absent.
 | `./dev build` | The package compiles into one executable, `factory/dist/factory`. |
 | `./dev typecheck` | TypeScript accepts each file of the package. |
 | `./dev check:imports` | Each file of the package imports only what the import table of `ARCHITECTURE.md` permits, and each file of `demo/` imports only `demo/` and the package files that the script lists. |
-| `./dev check:leftovers` | No file in `factory/src/` holds `SCAFFOLD:`, no `src/`, `tests/`, or `scripts/` directory is at the repository root, and no `demo/` directory is in the package root. |
+| `./dev check:leftovers` | No file in `factory/src/` holds `SCAFFOLD:`, no file in `factory/src/` other than `main.ts`, the UI, and the tests calls the console, no `src/`, `tests/`, or `scripts/` directory is at the repository root, and no `demo/` directory is in the package root. |
 | `./dev check:package src/storage` | One component is correct: the types of the paths, the imports, and each test file below a path. Give one path or more. |
 | `./dev check:docs` | The standing documents have no dead link, no history phrase, no forbidden word, and no path in backticks that does not exist. A path that git ignores can be absent. |
 | `./dev test` | Each component does what it promises, and the built executable does what it promises with no agent. It builds first. |

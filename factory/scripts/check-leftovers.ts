@@ -15,11 +15,19 @@ const leftovers = [
   ...filesBelow(join(packageRoot, "src"))
     .filter((file) => readFileSync(file, "utf8").includes("SCAFFOLD:"))
     .map((file) => `holds SCAFFOLD: ${relative(repoRoot, file)}`),
+  ...filesBelow(join(packageRoot, "src"))
+    .filter((file) => !mayWriteToTheConsole(relative(join(packageRoot, "src"), file)) && readFileSync(file, "utf8").includes("console."))
+    .map((file) => `calls the console: ${relative(repoRoot, file)}. Emit an event of factory/src/logger/events.ts with the logger.`),
 ];
 
 for (const leftover of leftovers) console.log(`check-leftovers: ${leftover}`);
 console.log(`check-leftovers: ${leftovers.length} leftover path(s)`);
 process.exit(leftovers.length === 0 ? 0 : 1);
+
+function mayWriteToTheConsole(fileOfSrc: string): boolean {
+  const isTest = /\.test\.tsx?$/.test(fileOfSrc) || fileOfSrc.split("/").includes("test-programs");
+  return isTest || fileOfSrc === "main.ts" || fileOfSrc.startsWith("ui/");
+}
 
 function directoryAndFilesBelow(directory: string): string[] {
   return [directory, ...filesBelow(directory)];
