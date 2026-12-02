@@ -70,6 +70,7 @@ The flowchart does not show these parts:
 | `main.ts` | `main.ts` reads the command line and runs one of four commands: `run`, `ui`, `tracker`, or `mcp`. It builds each implementation and connects them. `run` in a terminal also shows the factory UI and writes the log of the factory process to `factory.log` in the state directory. On a stop, `main.ts` ends each part in the reverse order of the start. The whole stop has the time limit `STOP_LIMIT_MS` of `stop-limit.ts`, which is 30 seconds. | `main.ts`, `stop-limit.ts` |
 | Tracker tool server | The tracker tool server gives each session two MCP tools, `create_task` and `update_task`. The session of a task has that task as its own task. The session of a scheduled job has no own task. `update_task` writes a comment at once. For the own task, it keeps the status that the agent asked for, `needsInput` or `done`, and the task driver writes that status when the session ends with no error. For a different task, it writes the status in the call, and it refuses `inProgress`. The task driver opens the tools when it launches a session and closes them when the session ends. | `agent-tools/` |
 | MCP server of the plugin | `factory mcp` is an MCP server on stdio for Claude Code and Codex. It has four tools: `factory_status`, `factory_pause`, `factory_resume`, and `factory_create_task`. It calls `ProjectServer` and `TrackerClient`. The plugin files are in `plugin/`. | `mcp/` |
+| Logger | The logger writes the log lines and the metrics of the factory process. A component calls `logger.emit(event, fields)`. `events.ts` lists each event with its fields, its level, and its metrics. The key `logger.type` of `factory.yaml` selects where the records go: `file`, `stderr`, `jsonl`, or `otlp`. | `logger/` |
 | UI kit | The UI kit holds the OpenTUI parts that both UIs use: a row list, a view of a stack of views, a hook for the value after the last key, text functions, styles, and a Markdown view. | `ui/kit/` |
 
 A design doc gives the reasons and the full interface of each component:
@@ -82,6 +83,7 @@ A design doc gives the reasons and the full interface of each component:
 | Project Config | `docs/design-docs/project-config.md` |
 | The bundled blueprints in `blueprints/`, which no code of `factory/src/` loads by a name. The key `workspaceFiles` of `factory.yaml` lists the files that the Claude adapter copies into each workspace. | `docs/design-docs/blueprints.md` |
 | Factory Storage | `docs/design-docs/storage.md` |
+| Logger | `docs/design-docs/logger.md` |
 | Tracker UI, factory UI, plugin, commands of the executable | `docs/design-docs/ui.md` |
 | Tests of each component | `docs/design-docs/testing.md` |
 
@@ -133,16 +135,17 @@ need, and `factory/tests/support/terminal.ts`.
 | Module | May import from `factory/src/` |
 | --- | --- |
 | `tracker/types.ts` | Nothing |
-| `tracker/obsidian/` | `tracker/types.ts` |
-| `config/` | Nothing outside `config/` |
+| `logger/` | Nothing outside `logger/` |
+| `tracker/obsidian/` | `tracker/types.ts`, `logger/types.ts` |
+| `config/` | `logger/types.ts` |
 | `storage/` | Nothing outside `storage/` |
-| `agent-runner/types.ts` | `config/types.ts` |
-| `agent-runner/workspace/` | `agent-runner/types.ts`, `config/types.ts`, `agent-runner/workspace/key.ts`, `agent-runner/workspace/local-process.ts` |
-| `agent-runner/harness/` | `agent-runner/types.ts`, `config/types.ts`, `agent-runner/harness/lines.ts` |
-| `agent-runner/` other files | `agent-runner/types.ts`, `config/types.ts` |
-| `agent-tools/` | `tracker/types.ts`, `agent-runner/types.ts`, `config/types.ts` |
-| `orchestrator/` | `tracker/types.ts`, `agent-runner/types.ts`, `storage/dto.ts`, `storage/store.ts`, `config/types.ts` |
-| `server/` | `orchestrator/types.ts`, `storage/dto.ts`, `storage/store.ts`, `tracker/types.ts`, `config/types.ts` |
+| `agent-runner/types.ts` | `config/types.ts`, `logger/types.ts` |
+| `agent-runner/workspace/` | `agent-runner/types.ts`, `config/types.ts`, `logger/types.ts`, `agent-runner/workspace/key.ts`, `agent-runner/workspace/local-process.ts` |
+| `agent-runner/harness/` | `agent-runner/types.ts`, `config/types.ts`, `logger/types.ts`, `agent-runner/harness/lines.ts` |
+| `agent-runner/` other files | `agent-runner/types.ts`, `config/types.ts`, `logger/types.ts` |
+| `agent-tools/` | `tracker/types.ts`, `agent-runner/types.ts`, `config/types.ts`, `logger/types.ts` |
+| `orchestrator/` | `tracker/types.ts`, `agent-runner/types.ts`, `storage/dto.ts`, `storage/store.ts`, `config/types.ts`, `logger/types.ts` |
+| `server/` | `orchestrator/types.ts`, `storage/dto.ts`, `storage/store.ts`, `tracker/types.ts`, `config/types.ts`, `logger/types.ts` |
 | `ui/kit/` | Nothing outside `ui/kit/` |
 | `ui/tracker/` | `tracker/types.ts`, `ui/kit/` |
 | `ui/factory/` | `server/types.ts`, `ui/kit/` |
@@ -150,9 +153,11 @@ need, and `factory/tests/support/terminal.ts`.
 | `stop-limit.ts` | Nothing |
 | `main.ts` | Each module. It is the only file that names an implementation. |
 
-Three rules follow from the table:
+Four rules follow from the table:
 
 - A `types.ts` file imports no implementation.
+- A component gets its `Logger` through its constructor. Only `main.ts`
+  imports `logger/index.ts` and selects the sink.
 - No tracker implementation imports the orchestrator. Both import the task
   types of `tracker/types.ts`.
 - The DTOs of `storage/dto.ts` are separate from the domain types. The task
@@ -195,7 +200,7 @@ Code after that place trusts the type. Each path is below `factory/src/`.
 | Pause starts no session and stops none. | `factory/src/orchestrator/orchestrator.test.ts` |
 | A stop with no session, also during the start, leaves no `endpoint.json` and no lock. | `factory/src/main.test.ts` |
 | A stop during a session leaves no harness process, no `endpoint.json`, and no lock. | The condition "SIGTERM during a session stops the factory process and each harness process" of `demo/run.ts` |
-| The token of the API Server is on no screen of a UI, in no line of `factory.log`, in no answer of an error, and in no file of the store. | `factory/src/main.test.ts`, `factory/src/server/http.test.ts` |
+| The token of the API Server is on no screen of a UI, in no log record, in no answer of an error, and in no file of the store. | `factory/src/main.test.ts`, `factory/src/server/http.test.ts` |
 | One factory process runs for one project. A second `factory run` on the same project fails and prints the process id of the first. | `factory/src/server/daemon-lock.test.ts`, `factory/src/main.test.ts` |
 | One state directory serves one project. A second project in a directory with the same name gets the name `<name>-<8 hexadecimal digits>` and its own state directory. A `project` key with the name of a different project stops the command. | `factory/src/config/state-dir.test.ts`, `factory/src/config/load.test.ts`, `factory/src/main.test.ts` |
 | The API Server listens on `127.0.0.1` only. It refuses a request with no token, a request for a host that is not loopback, and a request across sites. | `factory/src/server/http.test.ts`, `factory/src/main.test.ts` |

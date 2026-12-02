@@ -4,27 +4,37 @@ import ts from "typescript";
 
 const IMPORT_RULES: readonly ImportRule[] = [
   { module: { file: "tracker/types.ts" }, mayImport: [] },
-  { module: { directory: "tracker/obsidian" }, mayImport: [{ file: "tracker/types.ts" }] },
-  { module: { directory: "config" }, mayImport: [] },
+  { module: { directory: "logger" }, mayImport: [] },
+  { module: { directory: "tracker/obsidian" }, mayImport: [{ file: "tracker/types.ts" }, { file: "logger/types.ts" }] },
+  { module: { directory: "config" }, mayImport: [{ file: "logger/types.ts" }] },
   { module: { directory: "storage" }, mayImport: [] },
-  { module: { file: "agent-runner/types.ts" }, mayImport: [{ file: "config/types.ts" }] },
+  { module: { file: "agent-runner/types.ts" }, mayImport: [{ file: "config/types.ts" }, { file: "logger/types.ts" }] },
   {
     module: { directory: "agent-runner/workspace" },
     mayImport: [
       { file: "agent-runner/types.ts" },
       { file: "config/types.ts" },
+      { file: "logger/types.ts" },
       { file: "agent-runner/workspace/key.ts" },
       { file: "agent-runner/workspace/local-process.ts" },
     ],
   },
   {
     module: { directory: "agent-runner/harness" },
-    mayImport: [{ file: "agent-runner/types.ts" }, { file: "config/types.ts" }, { file: "agent-runner/harness/lines.ts" }],
+    mayImport: [
+      { file: "agent-runner/types.ts" },
+      { file: "config/types.ts" },
+      { file: "logger/types.ts" },
+      { file: "agent-runner/harness/lines.ts" },
+    ],
   },
-  { module: { directory: "agent-runner" }, mayImport: [{ file: "agent-runner/types.ts" }, { file: "config/types.ts" }] },
+  {
+    module: { directory: "agent-runner" },
+    mayImport: [{ file: "agent-runner/types.ts" }, { file: "config/types.ts" }, { file: "logger/types.ts" }],
+  },
   {
     module: { directory: "agent-tools" },
-    mayImport: [{ file: "tracker/types.ts" }, { file: "agent-runner/types.ts" }, { file: "config/types.ts" }],
+    mayImport: [{ file: "tracker/types.ts" }, { file: "agent-runner/types.ts" }, { file: "config/types.ts" }, { file: "logger/types.ts" }],
   },
   {
     module: { directory: "orchestrator" },
@@ -34,6 +44,7 @@ const IMPORT_RULES: readonly ImportRule[] = [
       { file: "storage/dto.ts" },
       { file: "storage/store.ts" },
       { file: "config/types.ts" },
+      { file: "logger/types.ts" },
     ],
   },
   {
@@ -44,6 +55,7 @@ const IMPORT_RULES: readonly ImportRule[] = [
       { file: "storage/store.ts" },
       { file: "tracker/types.ts" },
       { file: "config/types.ts" },
+      { file: "logger/types.ts" },
     ],
   },
   { module: { directory: "ui/kit" }, mayImport: [] },

@@ -14,6 +14,7 @@ layout, and the invariants are in [ARCHITECTURE.md](../../ARCHITECTURE.md).
 | [project-config.md](project-config.md) | `factory.yaml`, each key, and the state directory |
 | [blueprints.md](blueprints.md) | The four bundled blueprints in `blueprints/`, the format of a blueprint file and of a role file, the key `workspaceFiles` of `factory.yaml`, and the copy of the listed files into each workspace |
 | [storage.md](storage.md) | The event DTOs, `TaskHistoryStore`, the two file kinds, the feeds, the token counts |
+| [logger.md](logger.md) | `Logger`, the events and the metrics of the factory server, the workspace, and the harness, the four logger types, and the key `logger` of `factory.yaml` |
 | [ui.md](ui.md) | The tracker UI, the factory UI, the plugin, and the four commands of the executable |
 | [testing.md](testing.md) | The test principles, the test kinds, the one fake, the demo run, and what is not proven |
 

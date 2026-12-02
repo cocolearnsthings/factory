@@ -165,6 +165,19 @@ selects a blueprint.
 | `storage-11` | `tokensIn` includes the cached input tokens. For `claude`, the counts include the tokens of each subagent. For `codex`, `tokensOut` includes the reasoning tokens and `costUsd` is `null`. | [storage.md](storage.md) | planner, not confirmed |
 | `storage-12` | The store keeps only the agent events and the turn events of a session: `agentStarted`, `agentErrored`, `agentFinished`, `turnStarted`, and `turnCompleted`. It keeps no step of an agent, no `result`, and no `stopReason`. The task feed has the stored events only. | [storage.md](storage.md) | human lead |
 
+### Logger
+
+| Id | Decision | Doc | Taken by |
+| --- | --- | --- | --- |
+| `logger-1` | Each component writes its log lines and its metrics through one interface, `Logger`, with one method, `emit(event, fields)`. One table, `EVENTS`, lists each event with its fields, its level, and its metrics. | [logger.md](logger.md) | planner, not confirmed |
+| `logger-2` | The key `logger.type` of `factory.yaml` selects the logger at the start: `file`, `stderr`, `jsonl`, or `otlp`. `otlp` needs `logger.endpoint`. | [logger.md](logger.md) | planner, not confirmed |
+| `logger-3` | With no `logger` key the type is `file`, with a terminal and with no terminal. The start line and the stop line of `factory run` stay on the standard error. | [logger.md](logger.md) | human lead |
+| `logger-4` | The `otlp` logger is part of factory. It writes OTLP over HTTP with JSON by hand, with no OpenTelemetry package. | [logger.md](logger.md) | human lead |
+| `logger-5` | Each metric is cumulative since the start of the process. A metric attribute never names a task, a session, or a workspace. | [logger.md](logger.md) | planner, not confirmed |
+| `logger-6` | A sink that fails does not stop the factory process. The standard error gets one line when the sink fails and one when it works again. | [logger.md](logger.md) | planner, not confirmed |
+| `logger-7` | No file below `factory/src/` calls `console`, except `main.ts`, the UIs, and the tests. | [logger.md](logger.md) | planner, not confirmed |
+| `logger-8` | `./dev demo:logs` runs the demo one time for each logger type and reads each event and each metric from the sink. It is not part of `./dev check`. | [logger.md](logger.md) | human lead |
+
 ### User interfaces
 
 | Id | Decision | Doc | Taken by |

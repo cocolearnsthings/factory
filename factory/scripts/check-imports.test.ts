@@ -37,7 +37,7 @@ describe("check-imports", () => {
     expect(exitCode).toBe(1);
     expect(output).toContain(
       "check-imports: src/server/http.ts imports '../tracker/obsidian/index.ts' (src/tracker/obsidian/index.ts). " +
-        "The rule of 'server/' permits: a file of its own directory, orchestrator/types.ts, storage/dto.ts, storage/store.ts, tracker/types.ts, config/types.ts.",
+        "The rule of 'server/' permits: a file of its own directory, orchestrator/types.ts, storage/dto.ts, storage/store.ts, tracker/types.ts, config/types.ts, logger/types.ts.",
     );
     expect(output).toContain(`check-imports: ${2 + SCRIPT_COPY_FILE_COUNT} file(s), 1 error(s)`);
   });
@@ -68,7 +68,7 @@ describe("check-imports", () => {
 
     expect(exitCode).toBe(1);
     expect(output).toContain("src/agent-runner/harness/claude/index.ts imports '../../workspace/key.ts'");
-    expect(output).toContain("The rule of 'agent-runner/harness/' permits: a file of its own directory, agent-runner/types.ts, config/types.ts, agent-runner/harness/lines.ts.");
+    expect(output).toContain("The rule of 'agent-runner/harness/' permits: a file of its own directory, agent-runner/types.ts, config/types.ts, logger/types.ts, agent-runner/harness/lines.ts.");
     expect(output).toContain("1 error(s)");
   });
 
