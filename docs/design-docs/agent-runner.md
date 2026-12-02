@@ -192,7 +192,7 @@ sequenceDiagram
     D->>E: exec(workspace, health command)
     D->>E: exec(workspace, setup command), when the project has one
     D->>L: launch(spec, workspace, task)
-    L->>A: launch({ spec, workspace, instructions, workspaceFiles, exec })
+    L->>A: launch({ spec, workspace, instructions, workspaceFiles, exec, task, logger })
     A->>E: exec(workspace, copy of the workspace files), for the claude harness
     A->>E: exec(workspace, harness command)
     E-->>A: Connection
@@ -543,8 +543,9 @@ one time, and each launch gets the same value. One call does these steps.
 1. Read `spec.agent.promptFile` as UTF-8 text. A file that cannot be
    read throws `LaunchException` with `failed` and the text
    `cannot read the prompt file '<file>' of the agent: <reason>`.
-2. Call `adapters[spec.harness.type].launch({ spec, workspace, instructions, workspaceFiles, exec })`.
-   `exec` is `WorkspaceEnvironment.exec` for this workspace. The launcher
+2. Call `adapters[spec.harness.type].launch({ spec, workspace, instructions, workspaceFiles, exec, task, logger })`.
+   `exec` is `WorkspaceEnvironment.exec` for this workspace. `task` and
+   `logger` let the adapter emit its events with the task. The launcher
    reads no file of `workspaceFiles`.
 3. Give the session. A `LaunchException` of the adapter passes unchanged.
    A different error becomes a `LaunchException` with `failed`, the text

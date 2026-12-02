@@ -95,7 +95,7 @@ sequenceDiagram
     D->>D: spec = { workspace, harness, agent: config.agent + tracker tools }
     D->>L: launch(spec, workspace, task)
     L->>L: read agent.promptFile
-    L->>A: launch({ spec, workspace, instructions, workspaceFiles, exec })
+    L->>A: launch({ spec, workspace, instructions, workspaceFiles, exec, task, logger })
     A->>A: make one tar archive of the workspace files
     A->>E: exec, sh with the archive on stdin, write the files below .claude/
     A->>E: exec, write mcp.json to a private directory
