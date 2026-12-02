@@ -359,8 +359,10 @@ The command `/factory` opens the pane again after you close it. With no
 factory process, the pane says so and names `factory run`. It shows the
 data after the factory process starts.
 
-UNVERIFIED: the pane in the side panel of the Claude desktop app. The pane
-ran only in Claude Code in a terminal.
+UNVERIFIED: the pane on a real surface, which is Claude Code in a terminal
+or the side panel of the Claude desktop app. A real session with no
+terminal ran the poll, the status text, and `/factory`. Only the tests of
+the plugin drew the pane and pressed its buttons.
 
 ### Blueprints
 

@@ -216,7 +216,9 @@ dead factory process left shows as a factory process that does not answer.
 `claude plugin test`. `./dev check:plugin` runs it after
 `claude plugin validate`.
 
-UNVERIFIED: the pane in the side panel of the Claude desktop app.
+UNVERIFIED: the pane on a real surface. No real session drew the pane or
+pressed a button, in a terminal or in the side panel of the Claude desktop
+app. [testing.md](testing.md) has the detail.
 
 UNVERIFIED: that the one plugin directory loads in Codex. It has a
 `plugin/.codex-plugin/plugin.json` file, and no Codex session loaded it.
