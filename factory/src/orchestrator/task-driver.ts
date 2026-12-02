@@ -403,9 +403,8 @@ class Driver implements TaskDriver {
     const startMs = performance.now();
     let turnStartMs = startMs;
     const total = { turns: 0, tokensIn: 0, tokensOut: 0, costUsd: null as number | null };
-    let end: SessionEnd = {
-      error: `the stream of the session ${facts.sessionId} ended with no 'agentFinished' and no 'agentErrored' of the agent '${LEAD_AGENT}'`,
-    };
+    const failedOrStopped = (error: string): SessionEnd => ({ error, outcome: factoryStoppedTheSession() ? "stopped" : "errored" });
+    let end: SessionEnd | null = null;
     try {
       for await (const batch of stream) {
         for (const event of batch) {
@@ -446,6 +445,10 @@ class Driver implements TaskDriver {
             if (event.type === "agentFinished") this.logger.emit("agent.finished", { ...log, agent: event.agent });
             if (event.type === "agentErrored") this.logger.emit("agent.errored", { ...log, agent: event.agent, error: event.error });
           }
+          if ("agent" in event && event.agent === LEAD_AGENT && end === null) {
+            if (event.type === "agentFinished") end = { error: null, outcome: "finished" };
+            if (event.type === "agentErrored") end = failedOrStopped(event.error);
+          }
           info = withEvent(info, event);
           this.sessionInfos.set(key, info);
           await this.store.append(sessionEventDto(facts, event));
@@ -453,21 +456,15 @@ class Driver implements TaskDriver {
             if (event.type === "agentStarted") modelOfAgent.set(event.agent, event.model);
             await this.store.append(agentEventDto(facts, event, modelOfAgent.get(event.agent) ?? info.model));
           }
-          if (event.type === "agentFinished" && event.agent === LEAD_AGENT) end = { error: null };
-          if (event.type === "agentErrored" && event.agent === LEAD_AGENT) end = { error: event.error };
         }
       }
+      end ??= failedOrStopped(
+        `the stream of the session ${facts.sessionId} ended with no 'agentFinished' and no 'agentErrored' of the agent '${LEAD_AGENT}'`,
+      );
     } catch (error) {
-      end = { error: `cannot read or store the events of the session ${facts.sessionId}: ${messageOf(error)}` };
+      end = failedOrStopped(`cannot read or store the events of the session ${facts.sessionId}: ${messageOf(error)}`);
     }
-    this.logger.emit("session.ended", {
-      ...log,
-      harness: facts.harness,
-      outcome: end.error === null ? "finished" : factoryStoppedTheSession() ? "stopped" : "errored",
-      error: end.error,
-      ...total,
-      durationMs: Math.round(performance.now() - startMs),
-    });
+    this.logger.emit("session.ended", { ...log, harness: facts.harness, ...end, ...total, durationMs: Math.round(performance.now() - startMs) });
     return end;
   }
 
@@ -618,6 +615,7 @@ interface Run {
 
 interface SessionEnd {
   error: string | null;
+  outcome: "finished" | "errored" | "stopped";
 }
 
 function liveTaskOf(liveTasks: ReadonlyMap<TaskId, LiveTask>, id: TaskId): LiveTask {

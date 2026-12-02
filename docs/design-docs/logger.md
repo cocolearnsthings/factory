@@ -127,7 +127,9 @@ and `session.ended`.
 The `outcome` of `session.ended` is `stopped` when Factory stopped the
 session: the factory process stops, a human moved the task, or the tracker
 does not have the task. Its `error` then has the reason of the stop. The
-outcome `errored` is for a session that failed with no stop.
+outcome `errored` is for a session that failed with no stop, or whose lead
+agent failed before the stop. The first `agentFinished` or `agentErrored` of
+the lead agent decides the `outcome` and the `error`.
 
 | Event | Level | Fields | Emitted by |
 | --- | --- | --- | --- |

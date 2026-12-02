@@ -921,6 +921,23 @@ describe("recover and shutdown", () => {
     rig.project.pass();
   });
 
+  test("a session whose lead agent failed before Factory stops it ends in the log with the outcome `errored` and the error of the agent", async () => {
+    const rig = await _makeRig({
+      name: "driver-error-before-stop",
+      tasks: ["FAC-1"],
+      script: { plan: () => "hang", events: () => [[{ type: "agentErrored", agent: LEAD_AGENT, error: "The harness stopped." }]] },
+    });
+    await _beatUntil(rig, async () => (await rig.taskInfo("FAC-1")).session?.lastEvent === "agentErrored", "the lead agent of FAC-1 failed");
+    expect(rig.logger.records.some(({ event }) => event === "session.ended")).toBe(false);
+
+    await rig.taskDriver.shutdown();
+
+    expect(rig.logger.records.filter(({ event }) => event === "session.ended").map(({ fields }) => fields)).toEqual([
+      expect.objectContaining({ task: "FAC-1", outcome: "errored", error: "The harness stopped." }),
+    ]);
+    rig.project.pass();
+  });
+
   test("a session that refuses to close gives a warning, and the stop continues", async () => {
     const rig = await _makeRig({ name: "driver-close-fails", tasks: ["FAC-1"], script: { plan: () => "hang" } });
     await _beatUntil(rig, () => rig.liveStatusOf("FAC-1") === "running", "the task FAC-1 is running");
