@@ -8,17 +8,18 @@ of each turn, with the token counts of the turn.
 ## Replace a part
 
 Factory reaches each part below through one interface. To replace a part,
-write a new implementation of its interface.
+write a new implementation of its interface and select it in
+`factory/src/main.ts`.
 
 | Part | You can replace it with | In the repository now | Interface |
 | --- | --- | --- | --- |
-| Task tracker | A client for a task tracker of your choice, for example Jira or Linear | Only the file tracker in `factory/src/tracker/obsidian/`, which stores each task as a Markdown file. Each project uses it. | `TrackerClient` in `factory/src/tracker/types.ts`. See "Interface" in [`docs/design-docs/tracker.md`](docs/design-docs/tracker.md#interface). |
-| Workspace, the place where an agent runs | A different place, for example a remote machine through SSH | The git worktree on this machine, which is the default, and the Coder devbox. No plain SSH workspace exists. | `WorkspaceEnvironment` in `factory/src/agent-runner/types.ts`. See "Interface" in [`docs/design-docs/agent-runner.md`](docs/design-docs/agent-runner.md#interface). |
-| Harness, the agent program | An adapter for a different agent program. An adapter for the Agent Client Protocol (ACP) would fit each agent program that follows ACP. | The `claude` adapter and the `codex` adapter. No ACP adapter exists. | `HarnessAdapter` in `factory/src/agent-runner/types.ts`. See "Interface" in [`docs/design-docs/agent-runner.md`](docs/design-docs/agent-runner.md#interface). |
+| Task tracker | A client for a task tracker of your choice, for example Jira or Linear | Only the file tracker in `factory/src/tracker/obsidian/`, which stores each task as a Markdown file. Each project uses it. | `TrackerClient`. See [Interface](docs/design-docs/tracker.md#interface). |
+| Workspace, the place where an agent runs | A different place, for example a remote machine through SSH | The git worktree on this machine, which is the default, and the Coder devbox. No plain SSH workspace exists. | `WorkspaceEnvironment`. See [Interface](docs/design-docs/agent-runner.md#interface). |
+| Harness, the agent program | An adapter for a different agent program. An adapter for the Agent Client Protocol (ACP) would fit each agent program that follows ACP. | The `claude` adapter and the `codex` adapter. No ACP adapter exists. | `HarnessAdapter`. See [Interface](docs/design-docs/agent-runner.md#interface). |
 
 Task management is optional. Without the tracker and the Factory process, you
 can use only the skills in `skills/` and the blueprints in `blueprints/` in
-the agent program that you prefer. For the steps with Claude Code, see
+the harness that you prefer. For the steps with Claude Code, see
 [Run a blueprint with Claude Code alone](blueprints/README.md#run-a-blueprint-with-claude-code-alone).
 
 ## Task UI
