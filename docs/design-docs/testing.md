@@ -39,7 +39,7 @@ These rules follow for each test.
 | AgentRunner | It creates a workspace and starts the harness with the prompt file, the model, and the tool servers. It runs a task fixture, and the test gets each agent event and the token cost. A session can stop before it finishes. | The worktree workspace, `claude`, the real model, the tracker tools | `factory/src/agent-runner/harness/`, `factory/tests/agent-runner/` |
 | Factory UI | The page shows the running, retrying, and blocked tasks, the token totals, and the feed of one task. | The UI on a real `ProjectServer` that runs with the fake agent runtime. The same UI in a terminal on the real factory process, in the demo run. | `factory/src/ui/factory/`, `demo/run.ts` |
 | The executable with no agent | `factory run` starts, stops, and holds the lock. Two projects stay apart. `factory ui` and `factory mcp` work with and with no factory process. Each UI ends at `q`, at Ctrl+C, at SIGINT, and at SIGTERM, and leaves the terminal in its normal mode. The token of the API is on no screen and in no line of `factory.log`. A copy of the executable runs with no Bun on `PATH`. | The built executable as a process, and a pseudo-terminal for a UI | `factory/src/main.test.ts` |
-| The plugin | The command of `plugin/.mcp.json` serves the four tools. A Claude Code session with the plugin connects the server and creates a task with `factory_create_task`. | The built executable, `claude`, the real model | `factory/src/mcp/plugin-files.test.ts` |
+| The plugin | The command of `plugin/.mcp.json` serves the four tools. A Claude Code session with the plugin connects the server and creates a task with `factory_create_task`. The shell command of each skill calls its tool with no MCP client. | The built executable, `claude`, the real model | `factory/src/mcp/plugin-files.test.ts` |
 | The pane of the plugin | Claude Code accepts the hooks module. The pane shows the groups on each surface, and the status line names the counts. A press on a button sends the pause or the resume with the token. Each failure shows the cause and `factory run`, and the next poll that succeeds shows the data. The token is in no drawn text, no status text, and no kept value. | `claude plugin validate` and `claude plugin test`, with test hooks in place of the engine, the files, the process, and HTTP | `plugin/hooks/register.test.tsx`, through `./dev check:plugin` |
 | End to end | A task that needs a plan and a code change goes through the whole system, and a human can see it and act on it in the two UIs. | The demo run: the built executable, the two UIs in a terminal, the real harness, the real model | `demo/run.ts` |
 | Algorithm check | The retry delay, the parse of a task file, the workspace key, and the conversion of a harness stream are correct. | Nothing else is needed | Beside the code |
@@ -59,13 +59,14 @@ one end-to-end test.
 | `demo/` | The demo: `setup.ts`, the seed data, `run.ts`, which is the end-to-end test, and `processes.ts`, which reads the processes of the machine for `run.ts` |
 
 The suite has one end-to-end test, the demo run. The section "The demo run"
-lists its conditions. Three promises that need an agent have no test with
+lists its conditions. Four promises that need an agent have no test with
 the built executable. A component test proves each one with the real part
 that the promise is about.
 
 | Promise | Proven in |
 | --- | --- |
 | A human moves a running task to `cancelled`. The session ends, and the worktree is gone. | `factory/src/orchestrator/task-driver.test.ts` for the rule, and `factory/tests/agent-runner/stop.test.ts` for the harness process and the worktree |
+| A human moves a `needsInput` task to `done`. The workspace is gone after the next beat, also after a restart of the task driver. | The tests of `the workspace of a task that a human moves to done or cancelled` in `factory/src/orchestrator/task-driver.test.ts`, and `teardown for a key with no worktree gives no error` in `factory/src/agent-runner/workspace/worktree.test.ts` |
 | After the factory process dies during a session, the next start takes the task again in the same workspace. | The `recover` tests in `factory/src/orchestrator/task-driver.test.ts`. The demo run proves a start after a stop with SIGTERM. |
 | The main path with the `codex` harness | `factory/src/agent-runner/harness/codex/session.test.ts`, with the real `codex` program and the real model |
 
@@ -157,7 +158,7 @@ executable. `./dev demo` runs it.
 | `demo/setup.ts` | Makes the working directory. It removes the working directory and the workspaces of the run before. It fails with the name of the missing item when `git` or `claude` is absent, and when a factory process of the demo lives. |
 | `demo/run.ts` | The demo run |
 | `demo/processes.ts` | Reads the processes of the machine, so that the demo run can tell which harness process stays after a stop |
-| `demo/screenshots.ts` | Copies four screens of the last demo run to `docs/images/`, for `README.md`. It fails when the last demo run did not pass. `./dev screenshots` runs it. |
+| `demo/screenshots.ts` | Copies four screens of the last demo run to `docs/images/`, for `README.md`. It fails when the last demo run did not pass. `./dev screenshots` runs it. It does not change `docs/images/factory-in-progress.webp`, which a human made. |
 | `demo/seed/` | The application, the spec `factory.yaml`, 9 task files, and the prompt file |
 | `demo/working/` | The working directory. It is the project directory and the git repository of the application. Git ignores it. |
 | `demo/origin.git/` | A bare repository, the remote `origin` of `demo/working/`. `demo/setup.ts` makes it new. Git ignores it. |

@@ -110,17 +110,19 @@ export function createWorktreeEnvironment(options: { env: Readonly<Record<string
       return startLocalProcess(command);
     },
 
-    async teardown(workspace) {
+    async teardown(key, workspaceSpec) {
+      const { root } = worktreeSpec(workspaceSpec);
+      const name = workspaceKey(key);
       if (repoOfSetup === null) {
-        throw new LaunchException(
-          "failed",
-          `cannot remove the workspace '${workspace.key}': the environment has no repository. Call setup first.`,
-        );
+        throw new LaunchException("failed", `cannot remove the workspace '${name}': the environment has no repository. Call setup first.`);
       }
       const repo = repoOfSetup;
+      const rootAsGitWorktreeListGivesIt = await realpath(root).catch(() => null);
+      if (rootAsGitWorktreeListGivesIt === null) return;
+      const workingDir = join(rootAsGitWorktreeListGivesIt, name);
       await inSequence(async () => {
-        if (!(await hasWorktreeRecord(repo, workspace.workingDir))) return;
-        await removeWorktree(repo, workspace.workingDir);
+        if (!(await hasWorktreeRecord(repo, workingDir))) return;
+        await removeWorktree(repo, workingDir);
       });
     },
   };

@@ -22,7 +22,7 @@ describe("before setup", () => {
   test("prepare and teardown fail before setup and say that setup comes first", async () => {
     const environment = createDevboxEnvironment({ project: "demo", env: {}, coderEnv: CODER_ENV });
 
-    for (const call of [() => environment.prepare("FAC-1", DEVBOX), () => environment.teardown(WORKSPACE)]) {
+    for (const call of [() => environment.prepare("FAC-1", DEVBOX), () => environment.teardown("FAC-1", DEVBOX)]) {
       const error = await _rejection(call());
 
       expect(error.reason).toBe("failed");

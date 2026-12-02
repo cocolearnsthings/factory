@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { startFactoryProcess } from "../../tests/support/factory-process.ts";
 import { startMcpClient } from "../../tests/support/mcp-client.ts";
 import { FACTORY_EXECUTABLE, makeProject, type Project } from "../../tests/support/project.ts";
-import { readTask } from "../../tests/support/tasks.ts";
+import { readTask, writeTask } from "../../tests/support/tasks.ts";
 import { TOOLS } from "./tools.ts";
 
 const PLUGIN_DIR = join(import.meta.dir, "..", "..", "..", "plugin");
@@ -45,6 +46,29 @@ test("the command of plugin/.mcp.json, with `factory` on PATH and a project dire
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name).sort()).toEqual(Object.keys(TOOLS).sort());
   expect(protocolErrors).toEqual([]);
+  project.pass();
+});
+
+test("the shell command of plugin/skills/status/SKILL.md, with no MCP client, gives the answer of factory_status", async () => {
+  const project = await makeProject({ name: "plugin-status-command", tasks: [] });
+  projects.push(project);
+  writeTask(project, "FAC-1", "---\nid: FAC-1\nstatus: backlog\nowner:\ndependsOn: []\ncreated: 2026-12-01T08:01:00.000Z\n---\nWrite the release notes\n");
+  await startFactoryProcess(project);
+
+  const result = await _callBySkillCommand(project, "status");
+
+  expect(result.isError).toBeUndefined();
+  expect(result.structuredContent).toMatchObject({ loop: "running", tasks: { backlog: 1 }, tokens: { in: 0, out: 0 } });
+  project.pass();
+});
+
+test("the shell command of plugin/skills/plan/SKILL.md, with no MCP client, creates a task", async () => {
+  const project = await _makeProject("plugin-plan-command");
+
+  const result = await _callBySkillCommand(project, "plan");
+
+  expect(result.content[0]?.text).toBe("The new task has the id FAC-2 and the status backlog.");
+  expect(readTask(project, "FAC-2").body).toContain("Create bye.txt");
   project.pass();
 });
 
@@ -95,4 +119,35 @@ async function _makeProject(name: string): Promise<Project> {
   const project = await makeProject({ name, tasks: ["FAC-1"] });
   projects.push(project);
   return project;
+}
+
+interface ToolResult {
+  content: { type: string; text: string }[];
+  structuredContent?: unknown;
+  isError?: boolean;
+}
+
+async function _callBySkillCommand(project: Project, skill: string): Promise<ToolResult> {
+  const file = join(SKILLS_DIR, skill, "SKILL.md");
+  const commands = [...readFileSync(file, "utf8").matchAll(/^```sh\n([\s\S]*?)^```$/gm)].map((fence) => fence[1]!).filter((text) => text.includes("factory mcp"));
+  expect(commands, `${file} must have one sh fence that contains 'factory mcp'`).toHaveLength(1);
+
+  const shell = Bun.spawn(["bash", "-c", commands[0]!], {
+    cwd: project.projectDir,
+    env: { ...project.env, PATH: `${dirname(FACTORY_EXECUTABLE)}:${project.env.PATH}` },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  project.onClose(() => shell.kill("SIGKILL"));
+  const [stdout, stderr, status] = await Promise.all([new Response(shell.stdout).text(), new Response(shell.stderr).text(), shell.exited]);
+
+  expect(status, `the command of ${file} ended with the status ${status}. Its stderr: ${stderr}`).toBe(0);
+  const answer = stdout
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as { id?: number; result?: ToolResult })
+    .find((message) => message.id === 2);
+  expect(answer?.result, `the command of ${file} gave no answer with the id 2. Its stdout: ${stdout}`).toBeDefined();
+  return answer!.result!;
 }

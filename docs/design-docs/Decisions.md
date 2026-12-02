@@ -66,6 +66,7 @@ The id of a decision names its row in a question or in an answer.
 | `server-24` | The API has no stop of one task, no refresh, and no task creation. The factory has no turn limit, no token limit, and no review round limit. | [server.md](server.md) | planner, not confirmed |
 | `server-25` | The session of a scheduled job gets the tracker tools, and it can update each task. | [server.md](server.md) | human lead |
 | `server-26` | The prompt of each task and of each scheduled job has a section "Branches". It names the branch of the workspace and the base branch, and it says that a merge goes into the base branch on `origin`. | [server.md](server.md) | human lead |
+| `server-27` | On each beat, the task driver calls `teardown` one time for each `done` or `cancelled` task that is not live. `WorkspaceEnvironment.teardown` takes the key and the workspace spec, so the call needs no `Workspace` value and also works after a restart. | [server.md](server.md) | planner, not confirmed |
 
 ### AgentRunner
 
@@ -180,6 +181,7 @@ selects a blueprint.
 | `ui-9` | The plugin has four tools: `factory_status`, `factory_pause`, `factory_resume`, `factory_create_task`. | [ui.md](ui.md) | planner, not confirmed |
 | `ui-10` | The tracker UI has six columns, one for each status. | [ui.md](ui.md) | planner, not confirmed |
 | `ui-11` | The factory UI has no `Issues` tab, no trend line, and no link icon. The tracker UI has no tab, no filter, and no hidden column. | [ui.md](ui.md) | planner, not confirmed |
+| `ui-12` | Each skill of the plugin holds one shell command that calls a tool through `factory mcp`, for a session with no plugin. | [ui.md](ui.md) | planner, not confirmed |
 
 ### Testing
 

@@ -105,11 +105,13 @@ export function createDevboxEnvironment(options: {
       return { ...connection, ended: () => ended };
     },
 
-    async teardown(workspace) {
-      const purpose = `give the devbox '${workspace.key}' of the branch '${workspace.branch}' back to the pool`;
-      const name = workspace.key;
+    async teardown(key, workspaceSpec) {
+      const { repo } = devboxSpecOf(workspaceSpec);
+      const keyOnDevbox = workspaceKey(key);
+      const purpose = `give the devbox of the key '${keyOnDevbox}' back to the pool`;
       const atEntry = poolFor(purpose);
-      if (!isInUse(workspace)) return;
+      const name = atEntry.devboxes.find((devbox) => devbox.state === "inUse" && devbox.key === keyOnDevbox)?.name;
+      if (name === undefined) return;
       pool = startReset(atEntry, name);
       await changesOfDevboxes.run(name, async () => {
         let coderHasDevbox = true;
@@ -118,7 +120,7 @@ export function createDevboxEnvironment(options: {
           coderHasDevbox = status !== null;
           const keepsItsFilesUntilPrepareOfTheNextKey = status !== "running";
           if (keepsItsFilesUntilPrepareOfTheNextKey) return;
-          await discardRepoChangesAndDeleteSessionFiles(name, workspace.workingDir);
+          await discardRepoChangesAndDeleteSessionFiles(name, repo);
           await coder(stopArgs(name), `stop the devbox '${name}'`, BUILD_LIMIT_MS);
         } finally {
           pool = coderHasDevbox ? endReset(poolFor(purpose), name) : remove(poolFor(purpose), name);

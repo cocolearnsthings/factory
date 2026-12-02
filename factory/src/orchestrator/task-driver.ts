@@ -31,8 +31,9 @@ class Driver implements TaskDriver {
   private readonly launching = new Map<TaskId | ScheduleEntryName, AbortController>();
   private readonly workspaces = new Map<TaskId, Workspace>();
   private readonly workspaceBeingRemoved = new Set<TaskId | ScheduleEntryName>();
+  private readonly endedTasksWithTeardown = new Set<TaskId>();
   private readonly blocked = new Map<TaskId, BlockedReason>();
-  private readonly sessionInfos = new Map<TaskId | ScheduleEntryName, SessionInfo>();
+  private readonly sessionInfos = new Map<TaskId, SessionInfo>();
   private readonly scheduledJobs: { entry: ScheduleEntry; nextStartMs: number }[];
   private teardownsOneAtATime: Promise<void> = Promise.resolve();
 
@@ -66,6 +67,7 @@ class Driver implements TaskDriver {
   run(): Promise<boolean> {
     return this.oneStepAtATime.run(async (step) => {
       await this.checkEach(step);
+      await this.removeWorkspaceOfEachEndedTask();
       this.retryEachDueTask(step);
       await this.claimReadyTasksIntoFreeSlots(step);
       this.launchEachClaimedTask();
@@ -114,7 +116,7 @@ class Driver implements TaskDriver {
       await Promise.all(
         [...this.runs].map(async ([key, run]) => {
           await this.stopSession(key, run, "the factory stops");
-          if (this.isScheduled(key)) this.teardownOutsideSteps(key, run.workspace);
+          if (this.isScheduled(key)) this.teardownOutsideSteps(key, workspaceKeyOfScheduleEntry(key));
           else if (run.end?.error === null) await this.finishStoppedTask(step, key);
         }),
       );
@@ -172,6 +174,23 @@ class Driver implements TaskDriver {
     }
   }
 
+  private async removeWorkspaceOfEachEndedTask(): Promise<void> {
+    let ended: Set<TaskId>;
+    try {
+      const tasks = [...(await this.tracker.getTasks("done")), ...(await this.tracker.getTasks("cancelled"))];
+      ended = new Set(tasks.map((task) => task.id));
+    } catch (error) {
+      warn("cannot read the `done` and the `cancelled` tasks. No workspace of such a task gets a removal before the next beat", error);
+      return;
+    }
+    for (const id of this.endedTasksWithTeardown) if (!ended.has(id)) this.endedTasksWithTeardown.delete(id);
+    for (const id of ended) {
+      if (this.liveTasks.has(id) || this.endedTasksWithTeardown.has(id) || this.workspaceBeingRemoved.has(id)) continue;
+      this.endedTasksWithTeardown.add(id);
+      this.teardownOutsideSteps(id, id);
+    }
+  }
+
   private async claim(task: Task): Promise<LiveTask> {
     return claimed(await this.tracker.updateTask(task.id, "inProgress", undefined, { ownerName: this.config.project }));
   }
@@ -185,7 +204,7 @@ class Driver implements TaskDriver {
   }
 
   private async launchScheduled(entry: ScheduleEntry, shutdown: AbortSignal): Promise<void> {
-    const workspace = await this.prepare(`schedule-${entry.name}`, shutdown);
+    const workspace = await this.prepare(workspaceKeyOfScheduleEntry(entry.name), shutdown);
     const tools = [...this.config.agent.tools, this.runtime.trackerTools.open({ scheduledJob: entry.name })];
     const agent = { ...this.config.agent, promptFile: entry.promptFile, tools };
     const spec = { workspace: this.config.workspace, harness: this.config.harness, agent };
@@ -214,7 +233,7 @@ class Driver implements TaskDriver {
       if (run.end.error !== null) warn(`the scheduled job '${name}' ended with an error`, run.end.error);
       await this.stopSession(name, run, "the session ended");
       this.runtime.trackerTools.closeAndForgetRequestedStatus({ scheduledJob: name });
-      this.teardownOutsideSteps(name, run.workspace);
+      this.teardownOutsideSteps(name, workspaceKeyOfScheduleEntry(name));
     }
   }
 
@@ -286,10 +305,12 @@ class Driver implements TaskDriver {
   private close(step: Step, id: TaskId, event: LiveTaskEvent, status: Status | null): void {
     step.apply(id, event);
     this.runtime.trackerTools.closeAndForgetRequestedStatus({ task: id });
-    const workspace = this.workspaces.get(id);
     this.workspaces.delete(id);
     this.blocked.delete(id);
-    if (workspace && (status === "done" || status === "cancelled")) this.teardownOutsideSteps(id, workspace);
+    if (status === "done" || status === "cancelled") {
+      this.endedTasksWithTeardown.add(id);
+      this.teardownOutsideSteps(id, id);
+    }
   }
 
   private async prepare(key: string, shutdown: AbortSignal): Promise<Workspace> {
@@ -333,9 +354,8 @@ class Driver implements TaskDriver {
       harness,
     };
     const info = withNewSession(this.sessionInfos.get(key), { sessionId: session.sessionId, harness, model });
-    this.sessionInfos.set(key, info);
+    this.recordSessionInfoOfTask(key, info);
     const run: Run = {
-      workspace,
       session,
       end: null,
       stream: this.readStream(key, facts, info, session.start(prompt)).then((end) => {
@@ -362,7 +382,7 @@ class Driver implements TaskDriver {
               continue;
           }
           info = withEvent(info, event);
-          this.sessionInfos.set(key, info);
+          this.recordSessionInfoOfTask(key, info);
           await this.store.append(sessionEventDto(facts, event));
           if ("agent" in event) {
             if (event.type === "agentStarted") modelOfAgent.set(event.agent, event.model);
@@ -378,6 +398,10 @@ class Driver implements TaskDriver {
     return end;
   }
 
+  private recordSessionInfoOfTask(key: TaskId | ScheduleEntryName, info: SessionInfo): void {
+    if (!this.isScheduled(key)) this.sessionInfos.set(key, info);
+  }
+
   private async stopSession(key: string, run: Run, reason: string): Promise<void> {
     const refused = (error: unknown): void => warn(`cannot stop the session ${run.session.sessionId} of '${key}'`, error);
     if (run.end === null) await run.session.cancel(reason).catch(refused);
@@ -386,12 +410,12 @@ class Driver implements TaskDriver {
     this.runs.delete(key);
   }
 
-  private teardownOutsideSteps(key: TaskId | ScheduleEntryName, workspace: Workspace): void {
-    this.workspaceBeingRemoved.add(key);
+  private teardownOutsideSteps(busyKey: TaskId | ScheduleEntryName, workspaceKey: string): void {
+    this.workspaceBeingRemoved.add(busyKey);
     this.teardownsOneAtATime = this.teardownsOneAtATime
-      .then(() => this.runtime.environment.teardown(workspace))
-      .catch((error: unknown) => warn(`cannot remove the workspace '${workspace.key}'. The workspace stays`, error))
-      .then(() => void this.workspaceBeingRemoved.delete(key));
+      .then(() => this.runtime.environment.teardown(workspaceKey, this.config.workspace))
+      .catch((error: unknown) => warn(`cannot remove the workspace '${workspaceKey}'. The workspace stays`, error))
+      .then(() => void this.workspaceBeingRemoved.delete(busyKey));
   }
 
   private launchOutsideSteps(
@@ -508,7 +532,6 @@ class Step {
 }
 
 interface Run {
-  workspace: Workspace;
   session: AgentSession;
   end: SessionEnd | null;
   stream: Promise<void>;
@@ -522,6 +545,10 @@ function liveTaskOf(liveTasks: ReadonlyMap<TaskId, LiveTask>, id: TaskId): LiveT
   const liveTask = liveTasks.get(id);
   if (liveTask === undefined) throw new Error(`the task ${id} is not a live task. The live tasks are: ${[...liveTasks.keys()].join(", ")}`);
   return liveTask;
+}
+
+function workspaceKeyOfScheduleEntry(name: ScheduleEntryName): string {
+  return `schedule-${name}`;
 }
 
 function stoppedDuringLaunch(workspace: Workspace): LaunchException {

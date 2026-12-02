@@ -46,7 +46,7 @@ test(
     await run.session.close();
     await streamEnd;
     const afterTheStop = { harness: harnessProcessesOf(run.session), shellCommand: processesWith(neverThere) };
-    await rig.environment.teardown(run.workspace);
+    await rig.environment.teardown(task.id, run.spec.workspace);
 
     expect(duringTheTask.length).toBeGreaterThan(0);
     expect(batches[0]?.[0]).toMatchObject({ type: "agentStarted", agent: LEAD_AGENT });

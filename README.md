@@ -5,9 +5,32 @@ tracker of the project, starts one agent session for each `ready` task in a
 workspace of its own, and stores the start and the end of each agent and
 of each turn, with the token counts of the turn.
 
+## Replace a part
+
+Factory reaches each part below through one interface. To replace a part,
+write a new implementation of its interface and select it in
+`factory/src/main.ts`.
+
+| Part | You can replace it with | In the repository now | Interface |
+| --- | --- | --- | --- |
+| Task tracker | A client for a task tracker of your choice, for example Jira or Linear | Only the file tracker in `factory/src/tracker/obsidian/`, which stores each task as a Markdown file. Each project uses it. | `TrackerClient`. See [Interface](docs/design-docs/tracker.md#interface). |
+| Workspace, the place where an agent runs | A different place, for example a remote machine through SSH | The git worktree on this machine, which is the default, and the Coder devbox. No plain SSH workspace exists. | `WorkspaceEnvironment`. See [Interface](docs/design-docs/agent-runner.md#interface). |
+| Harness, the agent program | An adapter for a different agent program. An adapter for the Agent Client Protocol (ACP) would fit each agent program that follows ACP. | The `claude` adapter and the `codex` adapter. No ACP adapter exists. | `HarnessAdapter`. See [Interface](docs/design-docs/agent-runner.md#interface). |
+
+Task management is optional. Without the tracker and the Factory process, you
+can use only the skills in `skills/` and the blueprints in `blueprints/` in
+the harness that you prefer. For the steps with Claude Code, see
+[Run a blueprint with Claude Code alone](blueprints/README.md#run-a-blueprint-with-claude-code-alone).
+
 ## Task UI
 
-The images are screens of the built executable in a run of the demo.
+The factory UI and the tracker UI side by side, while Factory runs the tasks
+of its own repository:
+
+![The factory UI with three running sessions, next to the board of the tracker UI](docs/images/factory-in-progress.webp)
+
+A human made the image above. The four images below are screens of the built
+executable in a run of the demo.
 
 The factory UI of `factory run` shows the running sessions, the retry
 queue, the blocked tasks, the recent tasks, and the token totals:
@@ -366,6 +389,27 @@ or the side panel of the Claude desktop app. A real session with no
 terminal ran the poll, the status text, and `/factory`. Only the tests of
 the plugin drew the pane and pressed its buttons.
 
+A session with no plugin has no `factory` tools. It can follow a skill by
+its path, for example `plugin/skills/status/SKILL.md`. Each skill holds
+the command that calls one tool through `factory mcp --project <dir>`:
+
+```sh
+{ cat <<'EOF'
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"shell","version":"0"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"factory_status","arguments":{}}}
+EOF
+sleep 2; } | factory mcp --project .
+```
+
+The output line with `"id":2` is the answer of the tool. The command has
+two needs:
+
+- The session must have permission to read the skill file and to run
+  `factory`.
+- Standard input must stay open until the answer arrives, because
+  `factory mcp` stops when its standard input closes. `sleep 2` does this.
+
 ### Blueprints
 
 A blueprint is one lead agent with a set of subagent roles, for example a
@@ -485,8 +529,8 @@ no token count.
 
 ### The screenshots
 
-The images at the top of this file are screens of the end-to-end test. Make
-them again after a change to a UI:
+Four of the images at the top of this file are screens of the end-to-end
+test. Make them again after a change to a UI:
 
 ```sh
 ./dev demo && ./dev screenshots
