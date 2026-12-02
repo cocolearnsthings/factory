@@ -115,7 +115,7 @@ retryDelayMs: 10000
 tracker: { dir: tasks, idPrefix: FAC }
 workspace: { type: worktree, repo: ., baseBranch: main }
 harness: { type: claude, command: [claude] }
-agent: { model: sonnet, promptFile: .factory/implementer.md, autoCompactTokens: 200000, tools: [] }
+agent: { model: sonnet, promptFile: .factory/implementer.md, tools: [] }
 workspaceFiles:
   blueprints: [.factory/blueprints/implement.md]
   agents: [.factory/roles/planner.md, .factory/roles/reviewer.md]

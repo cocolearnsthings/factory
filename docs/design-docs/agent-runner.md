@@ -637,14 +637,8 @@ sequence.
 | `--session-id <uuid>` | The adapter makes the session id before the process starts |
 | `--mcp-config <directory>/mcp.json` | `agent.tools`, in a private file. The argument is the last one. It is absent when `agent.tools` is empty. |
 
-- The adapter adds the variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW` with the
-  value of `agent.autoCompactTokens` to `entireEnv` of the harness command.
-  Claude Code then uses that number as the context size of the lead agent
-  and of each subagent. It compacts the context into a summary before
-  the context has that size. Claude Code 2.1.332 does it 33000 tokens
-  before, at 247000 tokens for the default. Claude Code uses the
-  context size of the model when the number is larger, and 100000 when the
-  number is smaller than 100000.
+- The adapter adds `CLAUDE_CODE_AUTO_COMPACT_WINDOW` with the value of
+  `agent.autoCompactTokens` to `entireEnv` of the harness command.
 - The `--agents` value has 131071 bytes at most, because that is the limit
   of one argument of a process on Linux. A longer prompt file fails the
   launch with the size.
@@ -792,8 +786,6 @@ adds no argument and writes no file. It copies no file of
 - Codex reads the name of a tool server as one part of a dotted config
   path. Thus the name must match `[A-Za-z0-9_-]+`. A different name, and two
   tool servers with one name, fail the launch.
-- Codex compacts the context of the thread into a summary when the thread
-  has `model_auto_compact_token_limit` tokens.
 - Without a trust level for the directory, `thread/start` records the
   repository as trusted in `config.toml` of the Codex home of the user, and
   nothing removes that record.
