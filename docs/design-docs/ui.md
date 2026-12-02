@@ -213,9 +213,11 @@ them before it.
 The token is only in a local variable of one poll or one press.
 `FactoryView` has no field for the token and no field for the URL. The
 causes that the pane shows are fixed words of the module, or the stderr of
-`factory state-dir`. That command reads `factory.yaml` only, so its stderr
-cannot hold the token. No text of another error reaches the pane. An error
-of `JSON.parse` can quote `endpoint.json`, which holds the token.
+`factory state-dir`. That command reads `factory.yaml` and the
+`project.json` of the state directory. It does not read `endpoint.json`,
+so its stderr cannot hold the token. No text of another error reaches the
+pane. An error of `JSON.parse` can quote `endpoint.json`, which holds the
+token.
 
 A step that fails gives the view `noProcess` with the cause. The pane then
 names `factory run`, and the status line shows `factory: no process`. The
